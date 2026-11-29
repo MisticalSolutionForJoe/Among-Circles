@@ -15,72 +15,484 @@ function generateRoomCode() {
     return Math.random().toString(36).substring(2, 7).toUpperCase();
 }
 
-const mapSize = { width: 3200, height: 2400 };
+const mapSize = { width: 4600, height: 3400 };
+const MAX_PLAYERS = 16;
+const BASE_PLAYER_SPEED = 4.2;
+const SPRINT_MULTIPLIER = 1.45;
+const STAMINA_DRAIN_PER_SEC = 34;
+const STAMINA_REGEN_PER_SEC = 22;
+const TASKS_PER_CREWMATE = 4;
+const SABOTAGE_COOLDOWN_MS = 20000;
+const INITIAL_AMMO = 2;
+const MELEE_KILL_RANGE = 76;
+const MELEE_COOLDOWN_MS = 700;
+const BOT_DISGUISE_PROX_RADIUS = 310;
+const BOT_FOLLOW_PROX_RADIUS = 290;
+const BOT_FOLLOW_CHANCE_PER_SEC = 0.06;
+const BOT_FOLLOW_COOLDOWN_MS = 18000;
+const BOT_TASK_VISIT_CHANCE = 0.35;
 
 const roomsMap = [
-    { name: 'CAFETERÍA', x: 1220, y: 140, w: 760, h: 620 },
-    { name: 'ELECTRICIDAD', x: 160, y: 180, w: 780, h: 660 },
-    { name: 'REACTOR', x: 160, y: 1460, w: 820, h: 740 },
-    { name: 'SEGURIDAD', x: 1240, y: 1480, w: 720, h: 720 },
-    { name: 'NAVEGACIÓN', x: 2260, y: 180, w: 760, h: 680 },
-    { name: 'ALMACÉN', x: 2240, y: 1460, w: 780, h: 740 }
+    {
+        name: 'PUENTE DE MANDO',
+        lit: true,
+        labelX: 2300,
+        labelY: 340,
+        points: [
+            { x: 1860, y: 240 },
+            { x: 2740, y: 240 },
+            { x: 2740, y: 880 },
+            { x: 1860, y: 880 }
+        ]
+    },
+    {
+        name: 'LABORATORIO',
+        lit: false,
+        labelX: 680,
+        labelY: 340,
+        points: [
+            { x: 240, y: 260 },
+            { x: 1120, y: 260 },
+            { x: 1120, y: 1020 },
+            { x: 240, y: 1020 }
+        ]
+    },
+    {
+        name: 'HANGAR',
+        lit: false,
+        labelX: 3890,
+        labelY: 340,
+        points: [
+            { x: 3440, y: 260 },
+            { x: 4340, y: 260 },
+            { x: 4340, y: 1040 },
+            { x: 3440, y: 1040 }
+        ]
+    },
+    {
+        name: 'COMEDOR',
+        lit: true,
+        labelX: 1460,
+        labelY: 1240,
+        points: [
+            { x: 1120, y: 1180 },
+            { x: 1800, y: 1180 },
+            { x: 1800, y: 1780 },
+            { x: 1120, y: 1780 }
+        ]
+    },
+    {
+        name: 'ARMERÍA',
+        lit: false,
+        labelX: 3140,
+        labelY: 1240,
+        points: [
+            { x: 2800, y: 1180 },
+            { x: 3480, y: 1180 },
+            { x: 3480, y: 1780 },
+            { x: 2800, y: 1780 }
+        ]
+    },
+    {
+        name: 'SALA DE MÁQUINAS',
+        lit: false,
+        labelX: 650,
+        labelY: 2220,
+        points: [
+            { x: 220, y: 2140 },
+            { x: 1080, y: 2140 },
+            { x: 1080, y: 3080 },
+            { x: 220, y: 3080 }
+        ]
+    },
+    {
+        name: 'COMUNICACIONES',
+        lit: false,
+        labelX: 2300,
+        labelY: 2250,
+        points: [
+            { x: 1860, y: 2180 },
+            { x: 2740, y: 2180 },
+            { x: 2740, y: 3080 },
+            { x: 1860, y: 3080 }
+        ]
+    },
+    {
+        name: 'ENFERMERÍA',
+        lit: true,
+        labelX: 3890,
+        labelY: 2240,
+        points: [
+            { x: 3460, y: 2160 },
+            { x: 4320, y: 2160 },
+            { x: 4320, y: 3080 },
+            { x: 3460, y: 3080 }
+        ]
+    },
+    {
+        name: 'BÓVEDA',
+        lit: false,
+        labelX: 2300,
+        labelY: 1380,
+        points: [
+            { x: 2040, y: 1320 },
+            { x: 2560, y: 1320 },
+            { x: 2560, y: 1680 },
+            { x: 2040, y: 1680 }
+        ]
+    }
 ];
 
 const walls = [
-    { x: 0, y: 0, w: mapSize.width, h: 24 }, { x: 0, y: 0, w: 24, h: mapSize.height },
-    { x: 0, y: mapSize.height - 24, w: mapSize.width, h: 24 }, { x: 0, y: 0, w: 0, h: 0 },
-    { x: mapSize.width - 24, y: 0, w: 24, h: mapSize.height },
-    { x: 1220, y: 140, w: 760, h: 24 }, { x: 1220, y: 140, w: 24, h: 230 }, { x: 1220, y: 510, w: 24, h: 250 },
-    { x: 1956, y: 140, w: 24, h: 230 }, { x: 1956, y: 510, w: 24, h: 250 }, { x: 1220, y: 736, w: 280, h: 24 }, { x: 1700, y: 736, w: 280, h: 24 },
-    { x: 160, y: 180, w: 780, h: 24 }, { x: 160, y: 180, w: 24, h: 660 }, { x: 916, y: 180, w: 24, h: 240 },
-    { x: 916, y: 560, w: 24, h: 280 }, { x: 160, y: 816, w: 300, h: 24 }, { x: 600, y: 816, w: 340, h: 24 },
-    { x: 160, y: 1460, w: 300, h: 24 }, { x: 600, y: 1460, w: 380, h: 24 }, { x: 160, y: 1460, w: 24, h: 740 },
-    { x: 956, y: 1460, w: 24, h: 260 }, { x: 956, y: 1860, w: 24, h: 340 }, { x: 160, y: 2176, w: 820, h: 24 },
-    { x: 1240, y: 1480, w: 260, h: 24 }, { x: 1700, y: 1480, w: 260, h: 24 }, { x: 1240, y: 1480, w: 24, h: 250 },
-    { x: 1240, y: 1870, w: 24, h: 330 }, { x: 1936, y: 1480, w: 24, h: 250 }, { x: 1936, y: 1870, w: 24, h: 330 }, { x: 1240, y: 2176, w: 720, h: 24 },
-    { x: 2260, y: 180, w: 760, h: 24 }, { x: 2260, y: 180, w: 24, h: 240 }, { x: 2260, y: 560, w: 24, h: 300 },
-    { x: 2996, y: 180, w: 24, h: 680 }, { x: 2260, y: 836, w: 300, h: 24 }, { x: 2700, y: 836, w: 320, h: 24 },
-    { x: 2240, y: 1460, w: 320, h: 24 }, { x: 2700, y: 1460, w: 320, h: 24 }, { x: 2240, y: 1460, w: 24, h: 260 },
-    { x: 2240, y: 1860, w: 24, h: 340 }, { x: 2996, y: 1460, w: 24, h: 740 }, { x: 2240, y: 2176, w: 780, h: 24 },
-    { x: 1060, y: 980, w: 1080, h: 24 }, { x: 1060, y: 1340, w: 1080, h: 24 }, { x: 1060, y: 980, w: 24, h: 120 },
-    { x: 1060, y: 1240, w: 24, h: 124 }, { x: 2116, y: 980, w: 24, h: 120 }, { x: 2116, y: 1240, w: 24, h: 124 }
+    // Bordes exteriores del mapa
+    { x: 0, y: 0, w: mapSize.width, h: 28 },
+    { x: 0, y: mapSize.height - 28, w: mapSize.width, h: 28 },
+    { x: 0, y: 0, w: 28, h: mapSize.height },
+    { x: mapSize.width - 28, y: 0, w: 28, h: mapSize.height },
+
+    // --- HABITACIONES CERRADAS CON 1 A 3 ENTRADAS ---
+    // 1. Puente de Mando (2 entradas abajo: x 2020..2180 y x 2420..2580)
+    { x: 1860, y: 240, w: 880, h: 28 },
+    { x: 1860, y: 240, w: 28, h: 640 },
+    { x: 2712, y: 240, w: 28, h: 640 },
+    { x: 1860, y: 852, w: 160, h: 28 },
+    { x: 2180, y: 852, w: 240, h: 28 },
+    { x: 2580, y: 852, w: 160, h: 28 },
+
+    // 2. Laboratorio (2 entradas: derecha y 560..720, abajo x 600..760)
+    { x: 240, y: 260, w: 880, h: 28 },
+    { x: 240, y: 260, w: 28, h: 760 },
+    { x: 1092, y: 260, w: 28, h: 300 },
+    { x: 1092, y: 720, w: 28, h: 300 },
+    { x: 240, y: 992, w: 360, h: 28 },
+    { x: 760, y: 992, w: 360, h: 28 },
+
+    // 3. Hangar (2 entradas: izquierda y 560..720, abajo x 3820..3980)
+    { x: 3440, y: 260, w: 900, h: 28 },
+    { x: 4312, y: 260, w: 28, h: 780 },
+    { x: 3440, y: 260, w: 28, h: 300 },
+    { x: 3440, y: 720, w: 28, h: 320 },
+    { x: 3440, y: 1012, w: 380, h: 28 },
+    { x: 3980, y: 1012, w: 360, h: 28 },
+
+    // 4. Comedor (3 entradas: arriba x 1380..1540, derecha y 1400..1560, abajo x 1380..1540)
+    { x: 1120, y: 1180, w: 260, h: 28 },
+    { x: 1540, y: 1180, w: 260, h: 28 },
+    { x: 1120, y: 1180, w: 28, h: 600 },
+    { x: 1772, y: 1180, w: 28, h: 220 },
+    { x: 1772, y: 1560, w: 28, h: 220 },
+    { x: 1120, y: 1752, w: 260, h: 28 },
+    { x: 1540, y: 1752, w: 260, h: 28 },
+
+    // 5. Armería (3 entradas: arriba x 3060..3220, izquierda y 1400..1560, abajo x 3060..3220)
+    { x: 2800, y: 1180, w: 260, h: 28 },
+    { x: 3220, y: 1180, w: 260, h: 28 },
+    { x: 3452, y: 1180, w: 28, h: 600 },
+    { x: 2800, y: 1180, w: 28, h: 220 },
+    { x: 2800, y: 1560, w: 28, h: 220 },
+    { x: 2800, y: 1752, w: 260, h: 28 },
+    { x: 3220, y: 1752, w: 260, h: 28 },
+
+    // 6. Sala de Máquinas (2 entradas: arriba x 600..760, derecha y 2520..2680)
+    { x: 220, y: 2140, w: 380, h: 28 },
+    { x: 760, y: 2140, w: 320, h: 28 },
+    { x: 220, y: 2140, w: 28, h: 940 },
+    { x: 220, y: 3052, w: 860, h: 28 },
+    { x: 1052, y: 2140, w: 28, h: 380 },
+    { x: 1052, y: 2680, w: 28, h: 400 },
+
+    // 7. Comunicaciones (2 entradas: arriba x 2220..2380, izquierda y 2520..2680)
+    { x: 1860, y: 2180, w: 360, h: 28 },
+    { x: 2380, y: 2180, w: 360, h: 28 },
+    { x: 2712, y: 2180, w: 28, h: 900 },
+    { x: 1860, y: 3052, w: 880, h: 28 },
+    { x: 1860, y: 2180, w: 28, h: 340 },
+    { x: 1860, y: 2680, w: 28, h: 400 },
+
+    // 8. Enfermería (2 entradas: arriba x 3820..3980, izquierda y 2520..2680)
+    { x: 3460, y: 2160, w: 360, h: 28 },
+    { x: 3980, y: 2160, w: 340, h: 28 },
+    { x: 4292, y: 2160, w: 28, h: 920 },
+    { x: 3460, y: 3052, w: 860, h: 28 },
+    { x: 3460, y: 2160, w: 28, h: 360 },
+    { x: 3460, y: 2680, w: 28, h: 400 },
+
+    // 9. Bóveda (1 entrada: abajo x 2220..2380)
+    { x: 2040, y: 1320, w: 520, h: 28 },
+    { x: 2040, y: 1320, w: 28, h: 360 },
+    { x: 2532, y: 1320, w: 28, h: 360 },
+    { x: 2040, y: 1652, w: 180, h: 28 },
+    { x: 2380, y: 1652, w: 180, h: 28 },
+
+    // --- PAREDES DIVISORIAS EN PASILLOS ---
+    { x: 1380, y: 920, w: 32, h: 170 },
+    { x: 3180, y: 920, w: 32, h: 170 },
+    { x: 2060, y: 1020, w: 480, h: 32 },
+    { x: 2060, y: 1920, w: 480, h: 32 },
+    { x: 1380, y: 1980, w: 32, h: 180 },
+    { x: 3180, y: 1980, w: 32, h: 180 }
 ];
 
 const initialPropsTemplate = [
-    { id: 1, type: 'table', x: 1420, y: 310, w: 120, h: 50, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 2, type: 'table', x: 1680, y: 310, w: 120, h: 50, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 3, type: 'table', x: 1420, y: 530, w: 120, h: 50, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 4, type: 'table', x: 1680, y: 530, w: 120, h: 50, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 5, type: 'table', x: 340, y: 360, w: 150, h: 46, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 6, type: 'table', x: 620, y: 520, w: 140, h: 46, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 7, type: 'box', x: 360, y: 1650, w: 80, h: 80, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 8, type: 'box', x: 680, y: 1820, w: 80, h: 80, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 9, type: 'table', x: 1420, y: 1680, w: 130, h: 46, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 10, type: 'table', x: 1660, y: 1880, w: 130, h: 46, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 11, type: 'box', x: 2480, y: 380, w: 90, h: 90, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 12, type: 'table', x: 2740, y: 560, w: 120, h: 46, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 13, type: 'box', x: 2420, y: 1640, w: 84, h: 84, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 14, type: 'box', x: 2720, y: 1640, w: 84, h: 84, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 15, type: 'box', x: 2560, y: 1920, w: 90, h: 84, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 16, type: 'box', x: 1380, y: 1140, w: 66, h: 66, hp: 5, maxHp: 5, hitFlash: 0 },
-    { id: 17, type: 'box', x: 1760, y: 1140, w: 66, h: 66, hp: 5, maxHp: 5, hitFlash: 0 }
+    // Interior de habitaciones
+    { id: 1, type: 'table', x: 2120, y: 480, w: 140, h: 48, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 2, type: 'table', x: 2360, y: 480, w: 140, h: 48, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 3, type: 'table', x: 1320, y: 1440, w: 140, h: 48, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 4, type: 'table', x: 1540, y: 1440, w: 140, h: 48, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 5, type: 'box', x: 520, y: 620, w: 92, h: 92, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 6, type: 'table', x: 820, y: 740, w: 150, h: 46, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 7, type: 'box', x: 3740, y: 620, w: 100, h: 100, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 8, type: 'box', x: 3980, y: 760, w: 92, h: 92, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 9, type: 'box', x: 3040, y: 1440, w: 84, h: 84, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 10, type: 'box', x: 3240, y: 1440, w: 84, h: 84, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 11, type: 'box', x: 460, y: 2540, w: 96, h: 96, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 12, type: 'box', x: 820, y: 2680, w: 96, h: 96, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 13, type: 'table', x: 2140, y: 2620, w: 140, h: 48, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 14, type: 'table', x: 2360, y: 2820, w: 140, h: 48, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 15, type: 'box', x: 3760, y: 2540, w: 92, h: 92, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 16, type: 'table', x: 3980, y: 2740, w: 140, h: 48, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 17, type: 'box', x: 2260, y: 1480, w: 76, h: 76, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+
+    // Más obstáculos en pasillos y zonas exteriores
+    { id: 18, type: 'box', x: 1480, y: 460, w: 92, h: 92, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 19, type: 'box', x: 3040, y: 460, w: 92, h: 92, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 20, type: 'table', x: 1460, y: 2020, w: 150, h: 48, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 21, type: 'table', x: 2980, y: 2020, w: 150, h: 48, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 22, type: 'box', x: 760, y: 1440, w: 88, h: 88, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 23, type: 'box', x: 3740, y: 1440, w: 88, h: 88, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 24, type: 'box', x: 1880, y: 1460, w: 82, h: 82, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 25, type: 'box', x: 2620, y: 1460, w: 82, h: 82, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 26, type: 'box', x: 1460, y: 2680, w: 92, h: 92, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 27, type: 'box', x: 3020, y: 2680, w: 92, h: 92, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 28, type: 'table', x: 2220, y: 1120, w: 156, h: 46, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
+    { id: 29, type: 'table', x: 2220, y: 1800, w: 156, h: 46, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 }
 ];
 
-const tasksTemplate = [
-    { id: 1, x: 1860, y: 240, name: 'Limpiar Filtro de Aire', room: 'Cafetería', completed: false, radius: 25 },
-    { id: 2, x: 260, y: 280, name: 'Desviar Energía', room: 'Electricidad', completed: false, radius: 25 },
-    { id: 3, x: 260, y: 2060, name: 'Calibrar Motor', room: 'Reactor', completed: false, radius: 25 },
-    { id: 4, x: 2880, y: 280, name: 'Establecer RUMBO', room: 'Navegación', completed: false, radius: 25 },
-    { id: 5, x: 1600, y: 2060, name: 'Descargar Datos', room: 'Seguridad', completed: false, radius: 25 },
-    { id: 6, x: 2880, y: 2060, name: 'Ordenar Suministros', room: 'Almacén', completed: false, radius: 25 }
+const tasksPoolTemplate = [
+    { id: 1, x: 2620, y: 340, name: 'Trazar Ruta Estelar', room: 'Puente de Mando', radius: 25 },
+    { id: 2, x: 1960, y: 780, name: 'Revisar Sensores', room: 'Puente de Mando', radius: 25 },
+    { id: 3, x: 380, y: 380, name: 'Analizar Muestras', room: 'Laboratorio', radius: 25 },
+    { id: 4, x: 960, y: 920, name: 'Calibrar Centrífuga', room: 'Laboratorio', radius: 25 },
+    { id: 5, x: 4180, y: 380, name: 'Inspeccionar Compuerta', room: 'Hangar', radius: 25 },
+    { id: 6, x: 3560, y: 920, name: 'Cargar Combustible', room: 'Hangar', radius: 25 },
+    { id: 7, x: 1220, y: 1640, name: 'Limpiar Mesas', room: 'Comedor', radius: 25 },
+    { id: 8, x: 1700, y: 1280, name: 'Preparar Raciones', room: 'Comedor', radius: 25 },
+    { id: 9, x: 2900, y: 1640, name: 'Contar Munición', room: 'Armería', radius: 25 },
+    { id: 10, x: 3380, y: 1280, name: 'Alinear Miras', room: 'Armería', radius: 25 },
+    { id: 11, x: 380, y: 2960, name: 'Regular Turbinas', room: 'Sala de Máquinas', radius: 25 },
+    { id: 12, x: 960, y: 2240, name: 'Purgar Vapor', room: 'Sala de Máquinas', radius: 25 },
+    { id: 13, x: 2300, y: 2940, name: 'Transmitir Registro', room: 'Comunicaciones', radius: 25 },
+    { id: 14, x: 1960, y: 2320, name: 'Ajustar Antena', room: 'Comunicaciones', radius: 25 },
+    { id: 15, x: 4180, y: 2940, name: 'Reponer Botiquines', room: 'Enfermería', radius: 25 },
+    { id: 16, x: 3560, y: 2300, name: 'Esterilizar Camillas', room: 'Enfermería', radius: 25 },
+    { id: 17, x: 2140, y: 1560, name: 'Verificar Cierre', room: 'Bóveda', radius: 25 }
 ];
 
 const vents = [
-    { id: 0, x: 1300, y: 220 }, { id: 1, x: 820, y: 260 }, { id: 2, x: 860, y: 2080 },
-    { id: 3, x: 1860, y: 2080 }, { id: 4, x: 2340, y: 260 }, { id: 5, x: 2340, y: 2080 }
+    { id: 0, x: 1920, y: 320 },
+    { id: 1, x: 1040, y: 340 },
+    { id: 2, x: 3520, y: 340 },
+    { id: 3, x: 1000, y: 2960 },
+    { id: 4, x: 2640, y: 2960 },
+    { id: 5, x: 3540, y: 2960 },
+    { id: 6, x: 2460, y: 1400 }
 ];
 
-const emergencyButton = { x: 1600, y: 440, radius: 38 };
+const repairPoints = {
+    lights: { x: 680, y: 540, radius: 36, label: 'Reparar Luces (Laboratorio)' },
+    comms: { x: 2300, y: 2520, radius: 36, label: 'Reparar Comunicaciones (Comunicaciones)' }
+};
+
+const emergencyButton = { x: 2300, y: 660, radius: 38 };
+
+function randomBetween(min, max) {
+    return min + Math.random() * (max - min);
+}
+
+function normalizeAngle(angle) {
+    let a = angle;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+}
+
+function segmentIntersectsRect(x1, y1, x2, y2, r) {
+    let t0 = 0, t1 = 1;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const checks = [
+        [-dx, x1 - r.x],
+        [dx, r.x + r.w - x1],
+        [-dy, y1 - r.y],
+        [dy, r.y + r.h - y1]
+    ];
+    for (const [p, q] of checks) {
+        if (Math.abs(p) < 1e-8) {
+            if (q < 0) return false;
+        } else {
+            const t = q / p;
+            if (p < 0) {
+                if (t > t1) return false;
+                if (t > t0) t0 = t;
+            } else {
+                if (t < t0) return false;
+                if (t < t1) t1 = t;
+            }
+        }
+    }
+    return t0 <= t1;
+}
+
+function hasLineOfSight(x1, y1, x2, y2, propsList) {
+    if (walls.some(w => w.w > 0 && w.h > 0 && segmentIntersectsRect(x1, y1, x2, y2, w))) {
+        return false;
+    }
+    if (propsList.some(p => segmentIntersectsRect(x1, y1, x2, y2, p))) {
+        return false;
+    }
+    return true;
+}
+
+function canCarryAmmo(role) {
+    return role === 'impostor' || role === 'detective';
+}
+
+function dropAmmoAt(room, x, y, isBot = false) {
+    if (isBot) return;
+
+    room.droppedAmmo.push({
+        id: `ammo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        x,
+        y,
+        radius: 14
+    });
+}
+
+function killPlayer(room, victim, killer = null) {
+    if (!victim || victim.isDead) return;
+    victim.isDead = true;
+    victim.hasGunDrawn = false;
+    victim.carriedPropId = null;
+    victim.isSprinting = false;
+
+    dropAmmoAt(room, victim.x, victim.y, victim.isBot);
+
+    if (killer && killer.role === 'detective' && killer.id !== victim.id) {
+        if (victim.role !== 'impostor') {
+            killer.innocentKills = (killer.innocentKills || 0) + 1;
+
+            if (killer.innocentKills >= 2) {
+                room.gameOver = true;
+                const reason = '¡El Detective eliminó a 2 inocentes! Los tripulantes pierden.';
+                Object.values(room.players).forEach(p => {
+                    if (p.isBot) return;
+                    io.to(p.id).emit('gameOver', {
+                        won: p.role === 'impostor',
+                        winner: 'impostor',
+                        reason,
+                        isHost: p.id === room.hostId
+                    });
+                });
+                return;
+            }
+
+            killer.isDead = true;
+            killer.hasGunDrawn = false;
+            killer.carriedPropId = null;
+            killer.isSprinting = false;
+            dropAmmoAt(room, killer.x, killer.y, killer.isBot);
+        }
+    }
+
+    checkWinCondition(room);
+}
+
+function getRoleLimitsForCount(playerCount) {
+    if (playerCount <= 2) {
+        return { maxImpostors: 1, maxDetectives: 0 };
+    }
+    const maxImpostors = Math.max(1, Math.min(5, Math.floor((playerCount - 1) / 2)));
+    const maxDetectives = Math.max(0, Math.min(4, Math.floor((playerCount - 2) / 2)));
+    return { maxImpostors, maxDetectives };
+}
+
+function createDefaultSabotage() {
+    return {
+        activeType: null,
+        endsAt: 0,
+        lastTriggeredAt: 0,
+        nextKindIndex: 0
+    };
+}
+
+function getPublicSabotageState(room, now = Date.now()) {
+    const sab = room.sabotage || createDefaultSabotage();
+    const activeType = sab.activeType && now < sab.endsAt ? sab.activeType : null;
+    const remainingSec = activeType ? Math.max(0, Math.ceil((sab.endsAt - now) / 1000)) : 0;
+    const cooldownRemainingSec = Math.max(0, Math.ceil((sab.lastTriggeredAt + SABOTAGE_COOLDOWN_MS - now) / 1000));
+    return {
+        activeType,
+        remainingSec,
+        cooldownRemainingSec,
+        repairPoint: activeType ? repairPoints[activeType] : null
+    };
+}
+
+function getLobbyPayload(room) {
+    const players = Object.values(room.players);
+    const { maxImpostors, maxDetectives } = getRoleLimitsForCount(players.length);
+
+    let impostorCount = Math.max(1, Math.min(Number(room.impostorCount) || 1, maxImpostors));
+    let detectiveCount = Math.max(0, Math.min(Number(room.detectiveCount) || 0, maxDetectives));
+
+    while (impostorCount + detectiveCount > Math.max(1, players.length - 1)) {
+        if (detectiveCount > 0) detectiveCount--;
+        else if (impostorCount > 1) impostorCount--;
+        else break;
+    }
+
+    room.impostorCount = impostorCount;
+    room.detectiveCount = detectiveCount;
+
+    return {
+        players,
+        impostorCount,
+        detectiveCount,
+        maxImpostors,
+        maxDetectives,
+        maxPlayers: MAX_PLAYERS
+    };
+}
+
+function pickRandomTasksForPlayer(count = TASKS_PER_CREWMATE) {
+    const shuffled = [...tasksPoolTemplate].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, Math.min(count, shuffled.length)).map(t => ({
+        ...t,
+        completed: false
+    }));
+}
+
+function getTaskProgressStats(room) {
+    const crewPlayers = Object.values(room.players).filter(p => p.role !== 'impostor');
+    let total = 0;
+    let completed = 0;
+    crewPlayers.forEach(p => {
+        const list = p.tasks || [];
+        total += list.length;
+        completed += list.filter(t => t.completed).length;
+    });
+    return { total, completed };
+}
+
+function createHumanPlayer(id, name, color, isHost) {
+    return {
+        id, name, color, x: 2300, y: 760, radius: 22, speed: BASE_PLAYER_SPEED,
+        role: 'crewmate', isDead: false, inVent: false, isHost, isBot: false,
+        angle: -Math.PI / 2, hasGunDrawn: false, ammo: 0, innocentKills: 0, lastShotTime: 0, lastMeleeTime: 0,
+        carriedPropId: null, stamina: 100, isSprinting: false,
+        moveDx: 0, moveDy: 0, wantsSprint: false, tasks: []
+    };
+}
 
 function checkWallCollision(x, y, radius, propsList) {
     const hitWall = walls.some(w => x + radius > w.x && x - radius < w.x + w.w && y + radius > w.y && y - radius < w.y + w.h);
@@ -94,13 +506,285 @@ function checkWallCollision(x, y, radius, propsList) {
     });
 }
 
-function findSafeSpawn(propsList) {
-    for (let attempt = 0; attempt < 50; attempt++) {
-        const x = 120 + Math.random() * (mapSize.width - 240);
-        const y = 120 + Math.random() * (mapSize.height - 240);
-        if (!checkWallCollision(x, y, 26, propsList)) return { x, y };
+function findSafeSpawn(propsList, clearanceRadius = 34) {
+    for (let attempt = 0; attempt < 110; attempt++) {
+        const x = 180 + Math.random() * (mapSize.width - 360);
+        const y = 180 + Math.random() * (mapSize.height - 360);
+        if (!checkWallCollision(x, y, clearanceRadius, propsList)) return { x, y };
     }
-    return { x: 1600, y: 1170 };
+    return { x: 2300, y: 1500 };
+}
+
+function pickBotNextRoamTarget(bot, propsList) {
+    if (Math.random() < BOT_TASK_VISIT_CHANCE && tasksPoolTemplate.length > 0) {
+        const task = tasksPoolTemplate[Math.floor(Math.random() * tasksPoolTemplate.length)];
+        const angle = randomBetween(0, Math.PI * 2);
+        const offsetDist = randomBetween(18, 42);
+        const tx = Math.max(90, Math.min(mapSize.width - 90, task.x + Math.cos(angle) * offsetDist));
+        const ty = Math.max(90, Math.min(mapSize.height - 90, task.y + Math.sin(angle) * offsetDist));
+        if (!checkWallCollision(tx, ty, 28, propsList)) {
+            bot.targetIsTask = true;
+            bot.taskFocusX = task.x;
+            bot.taskFocusY = task.y;
+            return { x: tx, y: ty };
+        }
+    }
+    bot.targetIsTask = false;
+    bot.taskFocusX = null;
+    bot.taskFocusY = null;
+    return findSafeSpawn(propsList, 34);
+}
+
+function pickDisguiseAwayAngle(bot, targetPlayer) {
+    const toPlayer = Math.atan2(targetPlayer.y - bot.y, targetPlayer.x - bot.x);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const offset = side * randomBetween(1.15, 2.35);
+    return normalizeAngle(toPlayer + offset);
+}
+
+function moveEntitySmooth(entity, vx, vy, propsList) {
+    const totalDist = Math.hypot(vx, vy);
+    if (totalDist < 1e-5) return false;
+    const steps = Math.max(1, Math.ceil(totalDist / 2.2));
+    const sx = vx / steps;
+    const sy = vy / steps;
+    let anyMoved = false;
+
+    for (let i = 0; i < steps; i++) {
+        if (!checkWallCollision(entity.x + sx, entity.y, entity.radius, propsList)) {
+            entity.x += sx;
+            anyMoved = true;
+        }
+        if (!checkWallCollision(entity.x, entity.y + sy, entity.radius, propsList)) {
+            entity.y += sy;
+            anyMoved = true;
+        }
+    }
+    return anyMoved;
+}
+
+function updateBotBehavior(bot, room, now, dt) {
+    if (bot.isDead) return;
+    bot.speed = BASE_PLAYER_SPEED;
+
+    let nearestAlive = null;
+    let nearestDist = BOT_DISGUISE_PROX_RADIUS;
+    Object.values(room.players).forEach(other => {
+        if (other.id === bot.id || other.isBot || other.isDead || other.inVent) return;
+        const d = Math.hypot(other.x - bot.x, other.y - bot.y);
+        if (d <= nearestDist && hasLineOfSight(bot.x, bot.y, other.x, other.y, room.props)) {
+            nearestDist = d;
+            nearestAlive = other;
+        }
+    });
+
+    // Probabilidad baja de seguirte de 3 a 8 segundos si estás cerca
+    if (bot.followingPlayerId) {
+        const followed = room.players[bot.followingPlayerId];
+        if (!followed || followed.isDead || followed.inVent || now >= (bot.followUntil || 0)) {
+            bot.followingPlayerId = null;
+            bot.followUntil = 0;
+            bot.followCooldownUntil = now + BOT_FOLLOW_COOLDOWN_MS;
+            bot.followJitterAngle = 0;
+            bot.followJitterUntil = 0;
+        }
+    } else if (
+        nearestAlive &&
+        nearestDist <= BOT_FOLLOW_PROX_RADIUS &&
+        now >= (bot.followCooldownUntil || 0) &&
+        Math.random() < BOT_FOLLOW_CHANCE_PER_SEC * dt
+    ) {
+        bot.followingPlayerId = nearestAlive.id;
+        bot.followUntil = now + randomBetween(3000, 8000);
+        bot.followDesiredDist = randomBetween(160, 230);
+        bot.followJitterAngle = randomBetween(-1.05, 1.05);
+        bot.followJitterUntil = now + randomBetween(240, 720);
+    }
+
+    // Reacción de giro rápido de cámara si te mantienes mirándolo de frente cerca
+    if (nearestAlive && nearestDist <= 310) {
+        const playerToBot = Math.atan2(bot.y - nearestAlive.y, bot.x - nearestAlive.x);
+        const stareDiff = Math.abs(normalizeAngle(playerToBot - (nearestAlive.angle ?? 0)));
+        if (stareDiff <= 0.68) {
+            bot.stareAccumSec = (bot.stareAccumSec || 0) + dt;
+            if (bot.stareAccumSec >= 0.45 && now >= (bot.snapCooldownUntil || 0)) {
+                const baseToPlayer = Math.atan2(nearestAlive.y - bot.y, nearestAlive.x - bot.x);
+                const dir = Math.random() < 0.5 ? 1 : -1;
+                bot.snapTurnUntil = now + randomBetween(360, 680);
+                bot.snapCooldownUntil = now + 2600;
+                bot.snapTargetAngle = normalizeAngle(baseToPlayer + dir * randomBetween(1.6, 2.9));
+                bot.snapSweepAngle = normalizeAngle(bot.snapTargetAngle + dir * randomBetween(0.7, 1.35));
+                bot.snapPhaseAt = now + 180;
+                bot.stareAccumSec = 0;
+            }
+        } else {
+            bot.stareAccumSec = Math.max(0, (bot.stareAccumSec || 0) - dt * 0.5);
+        }
+    } else {
+        bot.stareAccumSec = 0;
+    }
+
+    if (nearestAlive) {
+        if (!bot.gazeMode) {
+            bot.gazeMode = 'away';
+            bot.gazeUntil = now + randomBetween(900, 2200);
+            bot.disguiseAngle = pickDisguiseAwayAngle(bot, nearestAlive);
+        } else if (now >= (bot.gazeUntil || 0)) {
+            if (bot.gazeMode === 'looking') {
+                bot.gazeMode = 'away';
+                bot.gazeUntil = now + randomBetween(950, 2500);
+                bot.disguiseAngle = pickDisguiseAwayAngle(bot, nearestAlive);
+            } else {
+                bot.gazeMode = 'looking';
+                bot.gazeUntil = now + randomBetween(450, 1150);
+            }
+        }
+    } else {
+        bot.gazeMode = null;
+        bot.gazeUntil = 0;
+    }
+
+    const followedPlayer = bot.followingPlayerId ? room.players[bot.followingPlayerId] : null;
+    const isSnappingCamera = Boolean(bot.snapTurnUntil && now < bot.snapTurnUntil);
+
+    if (!followedPlayer && !isSnappingCamera && bot.pauseUntil && now < bot.pauseUntil) {
+        if (bot.taskFocusX !== null && bot.taskFocusY !== null && !nearestAlive) {
+            const taskAng = Math.atan2(bot.taskFocusY - bot.y, bot.taskFocusX - bot.x);
+            bot.angle = normalizeAngle(bot.angle + normalizeAngle(taskAng - bot.angle) * Math.min(1, dt * 8));
+        } else if (nearestAlive && bot.gazeMode === 'looking') {
+            const lookAng = Math.atan2(nearestAlive.y - bot.y, nearestAlive.x - bot.x);
+            bot.angle = normalizeAngle(bot.angle + normalizeAngle(lookAng - bot.angle) * Math.min(1, dt * 10));
+        } else if (nearestAlive && bot.gazeMode === 'away') {
+            const awayAng = bot.disguiseAngle ?? bot.angle;
+            bot.angle = normalizeAngle(bot.angle + normalizeAngle(awayAng - bot.angle) * Math.min(1, dt * 8));
+        }
+        return;
+    }
+
+    let dx, dy, dist, goalAngle;
+    if (followedPlayer) {
+        if (now >= (bot.followJitterUntil || 0)) {
+            bot.followJitterAngle = randomBetween(-1.2, 1.2);
+            bot.followJitterUntil = now + randomBetween(240, 720);
+            if (Math.random() < 0.25) {
+                bot.followStrafeSign = Math.random() < 0.5 ? -1 : 1;
+            }
+        }
+
+        dx = followedPlayer.x - bot.x;
+        dy = followedPlayer.y - bot.y;
+        dist = Math.hypot(dx, dy);
+        const desiredDist = bot.followDesiredDist || 190;
+        const toPlayerAngle = Math.atan2(dy, dx);
+        const strafe = (bot.followStrafeSign || 1) * 0.85;
+
+        if (dist > desiredDist + 35) {
+            goalAngle = normalizeAngle(toPlayerAngle + (bot.followJitterAngle || 0) * 0.65);
+        } else if (dist < desiredDist - 35) {
+            goalAngle = normalizeAngle(toPlayerAngle + Math.PI + (bot.followJitterAngle || 0) * 0.5);
+        } else {
+            goalAngle = normalizeAngle(toPlayerAngle + Math.PI / 2 * strafe + (bot.followJitterAngle || 0) * 0.5);
+        }
+    } else {
+        if (!bot.targetX || !bot.targetY || (bot.stuckTimer || 0) > 0.85) {
+            const nextTarget = pickBotNextRoamTarget(bot, room.props);
+            bot.targetX = nextTarget.x;
+            bot.targetY = nextTarget.y;
+            bot.stuckTimer = 0;
+            bot.preferredSteer = Math.random() < 0.5 ? -1 : 1;
+        }
+
+        dx = bot.targetX - bot.x;
+        dy = bot.targetY - bot.y;
+        dist = Math.hypot(dx, dy);
+        goalAngle = Math.atan2(dy, dx);
+
+        const arrivalRadius = bot.targetIsTask ? 34 : 26;
+        if (dist < arrivalRadius) {
+            const wasTask = Boolean(bot.targetIsTask);
+            const nextTarget = pickBotNextRoamTarget(bot, room.props);
+            bot.targetX = nextTarget.x;
+            bot.targetY = nextTarget.y;
+            bot.stuckTimer = 0;
+
+            if (wasTask) {
+                bot.pauseUntil = now + randomBetween(3000, 5000);
+                return;
+            }
+            if (!nearestAlive && Math.random() < 0.35) {
+                bot.pauseUntil = now + randomBetween(350, 850);
+                return;
+            }
+        }
+    }
+
+    const speed = followedPlayer ? bot.speed * randomBetween(0.75, 1.08) : bot.speed;
+    const steerSign = bot.preferredSteer || 1;
+    const candidateOffsets = [
+        0,
+        steerSign * 0.4,
+        -steerSign * 0.4,
+        steerSign * 0.8,
+        -steerSign * 0.8,
+        steerSign * 1.25,
+        -steerSign * 1.25,
+        steerSign * 1.75,
+        -steerSign * 1.75
+    ];
+
+    let chosenAngle = null;
+    for (const off of candidateOffsets) {
+        const testAng = normalizeAngle(goalAngle + off);
+        const testX = bot.x + Math.cos(testAng) * (speed * 2.6);
+        const testY = bot.y + Math.sin(testAng) * (speed * 2.6);
+        if (!checkWallCollision(testX, testY, bot.radius + 4, room.props)) {
+            chosenAngle = testAng;
+            break;
+        }
+    }
+
+    if (chosenAngle !== null) {
+        if (bot.smoothMoveAngle === undefined || bot.smoothMoveAngle === null) {
+            bot.smoothMoveAngle = chosenAngle;
+        } else {
+            const turnRate = followedPlayer ? 18 : 13;
+            bot.smoothMoveAngle = normalizeAngle(
+                bot.smoothMoveAngle + normalizeAngle(chosenAngle - bot.smoothMoveAngle) * Math.min(1, dt * turnRate)
+            );
+        }
+        const moved = moveEntitySmooth(
+            bot,
+            Math.cos(bot.smoothMoveAngle) * speed,
+            Math.sin(bot.smoothMoveAngle) * speed,
+            room.props
+        );
+        if (moved) {
+            bot.stuckTimer = Math.max(0, (bot.stuckTimer || 0) - dt * 0.9);
+        } else {
+            bot.stuckTimer = (bot.stuckTimer || 0) + dt * 1.6;
+        }
+    } else {
+        bot.stuckTimer = (bot.stuckTimer || 0) + dt * 1.6;
+    }
+
+    if (isSnappingCamera) {
+        const snapTarget = now >= (bot.snapPhaseAt || 0)
+            ? (bot.snapSweepAngle ?? bot.snapTargetAngle ?? goalAngle)
+            : (bot.snapTargetAngle ?? goalAngle);
+        bot.angle = snapTarget;
+    } else if (followedPlayer) {
+        const toPlayerAng = Math.atan2(followedPlayer.y - bot.y, followedPlayer.x - bot.x);
+        const erraticLook = normalizeAngle(toPlayerAng + (bot.followJitterAngle || 0) * 0.85);
+        bot.angle = normalizeAngle(bot.angle + normalizeAngle(erraticLook - bot.angle) * Math.min(1, dt * 16));
+    } else {
+        let desiredFacing = bot.smoothMoveAngle ?? goalAngle;
+        if (nearestAlive && bot.gazeMode === 'looking') {
+            desiredFacing = Math.atan2(nearestAlive.y - bot.y, nearestAlive.x - bot.x);
+        } else if (nearestAlive && bot.gazeMode === 'away') {
+            desiredFacing = bot.disguiseAngle ?? desiredFacing;
+        }
+        bot.angle = normalizeAngle(bot.angle + normalizeAngle(desiredFacing - bot.angle) * Math.min(1, dt * 9));
+    }
 }
 
 function checkWinCondition(room) {
@@ -110,17 +794,18 @@ function checkWinCondition(room) {
     const alivePlayers = allPlayers.filter(p => !p.isDead);
     const aliveImpostors = alivePlayers.filter(p => p.role === 'impostor');
     const aliveInnocents = alivePlayers.filter(p => p.role !== 'impostor');
-    const allTasksDone = room.tasks.length > 0 && room.tasks.every(t => t.completed);
+    const { total, completed } = getTaskProgressStats(room);
+    const allTasksDone = total > 0 && completed >= total;
 
-    let winner = null; // 'crew' | 'impostor'
+    let winner = null;
     let reason = '';
 
     if (allTasksDone) {
         winner = 'crew';
-        reason = '¡Se completaron todas las tareas de la nave!';
+        reason = '¡Se completaron todas las tareas individuales de la tripulación!';
     } else if (aliveImpostors.length === 0) {
         winner = 'crew';
-        reason = '¡El Impostor fue eliminado!';
+        reason = '¡Todos los Impostores fueron eliminados!';
     } else if (aliveImpostors.length >= aliveInnocents.length) {
         winner = 'impostor';
         reason = '¡Los Impostores superan o igualan a los tripulantes!';
@@ -145,21 +830,46 @@ function resetRoomToLobby(room) {
     room.started = false;
     room.gameOver = false;
     room.bullets = [];
+    room.droppedAmmo = [];
     room.votes = {};
+    room.sabotage = createDefaultSabotage();
     room.props = initialPropsTemplate.map(p => ({ ...p }));
-    room.tasks = tasksTemplate.map(t => ({ ...t }));
 
     Object.values(room.players).forEach((p, idx) => {
         p.role = 'crewmate';
         p.isDead = false;
         p.inVent = false;
         p.hasGunDrawn = false;
+        p.ammo = 0;
+        p.innocentKills = 0;
         p.carriedPropId = null;
-        p.x = 1520 + (idx % 5) * 40;
-        p.y = 500 + Math.floor(idx / 5) * 40;
+        p.stamina = 100;
+        p.isSprinting = false;
+        p.moveDx = 0;
+        p.moveDy = 0;
+        p.wantsSprint = false;
+        p.tasks = [];
+        p.gazeMode = null;
+        p.gazeUntil = 0;
+        p.pauseUntil = 0;
+        p.stuckTimer = 0;
+        p.smoothMoveAngle = null;
+        p.targetIsTask = false;
+        p.taskFocusX = null;
+        p.taskFocusY = null;
+        p.followingPlayerId = null;
+        p.followUntil = 0;
+        p.followCooldownUntil = 0;
+        p.stareAccumSec = 0;
+        p.snapTurnUntil = 0;
+        p.snapCooldownUntil = 0;
+        p.snapTargetAngle = 0;
+        p.speed = BASE_PLAYER_SPEED;
+        p.x = 2140 + (idx % 6) * 55;
+        p.y = 720 + Math.floor(idx / 6) * 55;
     });
 
-    io.to(room.code).emit('returnedToLobby', { players: Object.values(room.players) });
+    io.to(room.code).emit('returnedToLobby', getLobbyPayload(room));
 }
 
 io.on('connection', (socket) => {
@@ -174,60 +884,103 @@ io.on('connection', (socket) => {
             gameOver: false,
             players: {},
             bullets: [],
+            droppedAmmo: [],
             votes: {},
             botCount: 0,
-            props: initialPropsTemplate.map(p => ({ ...p })),
-            tasks: tasksTemplate.map(t => ({ ...t }))
+            impostorCount: 1,
+            detectiveCount: 0,
+            sabotage: createDefaultSabotage(),
+            props: initialPropsTemplate.map(p => ({ ...p }))
         };
 
-        rooms[code].players[socket.id] = {
-            id: socket.id, name, color, x: 1600, y: 520, radius: 22, speed: 4.2,
-            role: 'crewmate', isDead: false, inVent: false, isHost: true, isBot: false,
-            angle: 0, hasGunDrawn: false, lastShotTime: 0, carriedPropId: null
-        };
+        rooms[code].players[socket.id] = createHumanPlayer(socket.id, name, color, true);
 
         socket.join(code);
         currentRoom = code;
-        socket.emit('roomJoined', { code, isHost: true, myId: socket.id });
-        io.to(code).emit('lobbyUpdate', { players: Object.values(rooms[code].players) });
+        socket.emit('roomJoined', { code, isHost: true, myId: socket.id, maxPlayers: MAX_PLAYERS });
+        io.to(code).emit('lobbyUpdate', getLobbyPayload(rooms[code]));
     });
 
     socket.on('joinRoom', ({ code, name, color }) => {
         const room = rooms[code];
         if (!room) return socket.emit('notification', 'La sala no existe.');
         if (room.started) return socket.emit('notification', 'La partida ya comenzó.');
+        if (Object.keys(room.players).length >= MAX_PLAYERS) {
+            return socket.emit('notification', `La sala está llena (máximo ${MAX_PLAYERS} jugadores).`);
+        }
 
-        room.players[socket.id] = {
-            id: socket.id, name, color, x: 1600, y: 520, radius: 22, speed: 4.2,
-            role: 'crewmate', isDead: false, inVent: false, isHost: false, isBot: false,
-            angle: 0, hasGunDrawn: false, lastShotTime: 0, carriedPropId: null
-        };
+        room.players[socket.id] = createHumanPlayer(socket.id, name, color, false);
 
         socket.join(code);
         currentRoom = code;
-        socket.emit('roomJoined', { code, isHost: false, myId: socket.id });
-        io.to(code).emit('lobbyUpdate', { players: Object.values(room.players) });
+        socket.emit('roomJoined', { code, isHost: false, myId: socket.id, maxPlayers: MAX_PLAYERS });
+        io.to(code).emit('lobbyUpdate', getLobbyPayload(room));
+    });
+
+    socket.on('setImpostorCount', (desired) => {
+        const room = rooms[currentRoom];
+        if (!room || room.hostId !== socket.id || room.started) return;
+        const count = Object.keys(room.players).length;
+        const { maxImpostors } = getRoleLimitsForCount(count);
+        const targetVal = Number(desired);
+        if (targetVal < 1) {
+            socket.emit('notification', 'Debe haber al menos 1 impostor.');
+        } else if (targetVal > maxImpostors) {
+            socket.emit('notification', `Máximo ${maxImpostors} impostor(es) para ${count} jugador(es).`);
+        }
+        room.impostorCount = Math.max(1, Math.min(targetVal || 1, maxImpostors));
+        io.to(currentRoom).emit('lobbyUpdate', getLobbyPayload(room));
+    });
+
+    socket.on('setDetectiveCount', (desired) => {
+        const room = rooms[currentRoom];
+        if (!room || room.hostId !== socket.id || room.started) return;
+        const count = Object.keys(room.players).length;
+        const { maxDetectives } = getRoleLimitsForCount(count);
+        const targetVal = Number(desired);
+        if (targetVal > maxDetectives) {
+            socket.emit('notification', `Máximo ${maxDetectives} detective(s) para ${count} jugador(es).`);
+        }
+        room.detectiveCount = Math.max(0, Math.min(Number.isNaN(targetVal) ? 0 : targetVal, maxDetectives));
+        io.to(currentRoom).emit('lobbyUpdate', getLobbyPayload(room));
     });
 
     socket.on('addBot', () => {
         const room = rooms[currentRoom];
         if (!room || room.hostId !== socket.id || room.started) return;
+        if (Object.keys(room.players).length >= MAX_PLAYERS) {
+            return socket.emit('notification', `Máximo de ${MAX_PLAYERS} jugadores alcanzado.`);
+        }
 
         const botId = `bot_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-        const botNames = ['Rojo', 'Verde', 'Amarillo', 'Morado', 'Naranja', 'Rosa', 'Cian'];
-        const botColors = ['#ef4444', '#10b981', '#f59e0b', '#a855f7', '#f97316', '#ec4899', '#06b6d4'];
-        const spawn = findSafeSpawn(room.props);
-        const target = findSafeSpawn(room.props);
+        const botNames = [
+            'Rojo', 'Verde', 'Amarillo', 'Morado', 'Naranja', 'Rosa', 'Cian',
+            'Lima', 'Coral', 'Turquesa', 'Violeta', 'Dorado', 'Plata', 'Índigo', 'Esmeralda'
+        ];
+        const botColors = [
+            '#ef4444', '#10b981', '#f59e0b', '#a855f7', '#f97316', '#ec4899', '#06b6d4',
+            '#84cc16', '#fb7185', '#14b8a6', '#8b5cf6', '#eab308', '#94a3b8', '#6366f1', '#059669'
+        ];
+        const spawn = findSafeSpawn(room.props, 34);
+        const target = findSafeSpawn(room.props, 34);
 
         room.players[botId] = {
-            id: botId, name: botNames[room.botCount % botNames.length], color: botColors[room.botCount % botColors.length],
-            x: spawn.x, y: spawn.y, radius: 22, speed: 2.3,
+            id: botId,
+            name: botNames[room.botCount % botNames.length],
+            color: botColors[room.botCount % botColors.length],
+            x: spawn.x, y: spawn.y, radius: 22, speed: BASE_PLAYER_SPEED,
             targetX: target.x, targetY: target.y, role: 'crewmate', isDead: false, inVent: false,
-            isHost: false, isBot: true, angle: 0, hasGunDrawn: false, carriedPropId: null
+            isHost: false, isBot: true, angle: 0, hasGunDrawn: false, ammo: 0, innocentKills: 0,
+            carriedPropId: null, stamina: 100, isSprinting: false, tasks: [],
+            gazeMode: null, gazeUntil: 0, pauseUntil: 0, disguiseAngle: 0,
+            stuckTimer: 0, preferredSteer: Math.random() < 0.5 ? -1 : 1, smoothMoveAngle: null,
+            targetIsTask: false, taskFocusX: null, taskFocusY: null,
+            followingPlayerId: null, followUntil: 0, followCooldownUntil: 0,
+            stareAccumSec: 0, snapTurnUntil: 0, snapCooldownUntil: 0, snapTargetAngle: 0
         };
 
         room.botCount++;
-        io.to(currentRoom).emit('lobbyUpdate', { players: Object.values(room.players) });
+        io.to(currentRoom).emit('lobbyUpdate', getLobbyPayload(room));
     });
 
     socket.on('removeBot', () => {
@@ -237,7 +990,7 @@ io.on('connection', (socket) => {
         const botIds = Object.keys(room.players).filter(id => room.players[id].isBot);
         if (botIds.length > 0) {
             delete room.players[botIds[botIds.length - 1]];
-            io.to(currentRoom).emit('lobbyUpdate', { players: Object.values(room.players) });
+            io.to(currentRoom).emit('lobbyUpdate', getLobbyPayload(room));
         }
     });
 
@@ -248,9 +1001,10 @@ io.on('connection', (socket) => {
         room.started = true;
         room.gameOver = false;
         room.bullets = [];
+        room.droppedAmmo = [];
         room.votes = {};
+        room.sabotage = createDefaultSabotage();
         room.props = initialPropsTemplate.map(p => ({ ...p }));
-        room.tasks = tasksTemplate.map(t => ({ ...t }));
 
         const playerList = Object.values(room.players);
         playerList.forEach(p => {
@@ -258,20 +1012,81 @@ io.on('connection', (socket) => {
             p.isDead = false;
             p.inVent = false;
             p.hasGunDrawn = false;
+            p.ammo = 0;
+            p.innocentKills = 0;
             p.carriedPropId = null;
+            p.stamina = 100;
+            p.isSprinting = false;
+            p.moveDx = 0;
+            p.moveDy = 0;
+            p.wantsSprint = false;
+            p.tasks = [];
+            p.gazeMode = null;
+            p.gazeUntil = 0;
+            p.pauseUntil = 0;
+            p.stuckTimer = 0;
+            p.smoothMoveAngle = null;
+            p.targetIsTask = false;
+            p.taskFocusX = null;
+            p.taskFocusY = null;
+            p.followingPlayerId = null;
+            p.followUntil = 0;
+            p.followCooldownUntil = 0;
+            p.stareAccumSec = 0;
+            p.snapTurnUntil = 0;
+            p.snapCooldownUntil = 0;
+            p.snapTargetAngle = 0;
+            p.speed = BASE_PLAYER_SPEED;
+            if (p.isBot) {
+                const sp = findSafeSpawn(room.props, 34);
+                const tg = findSafeSpawn(room.props, 34);
+                p.x = sp.x;
+                p.y = sp.y;
+                p.targetX = tg.x;
+                p.targetY = tg.y;
+            }
         });
 
-        const impIdx = Math.floor(Math.random() * playerList.length);
-        playerList[impIdx].role = 'impostor';
+        const { impostorCount: numImpostors, detectiveCount: numDetectives } = getLobbyPayload(room);
 
-        if (playerList.length > 2) {
-            const detIdx = (impIdx + 1) % playerList.length;
+        const indices = playerList.map((_, idx) => idx).sort(() => Math.random() - 0.5);
+        const impostorIndices = new Set(indices.slice(0, numImpostors));
+        impostorIndices.forEach(idx => {
+            playerList[idx].role = 'impostor';
+            playerList[idx].ammo = INITIAL_AMMO;
+        });
+
+        const innocentIndices = indices.filter(idx => !impostorIndices.has(idx));
+        const actualDetectives = Math.min(numDetectives, Math.max(0, innocentIndices.length - 1));
+        for (let i = 0; i < actualDetectives; i++) {
+            const detIdx = innocentIndices[i];
             playerList[detIdx].role = 'detective';
+            playerList[detIdx].ammo = INITIAL_AMMO;
+            playerList[detIdx].speed = BASE_PLAYER_SPEED;
         }
 
-        io.to(currentRoom).emit('gameStarted', {
-            players: room.players,
-            walls, roomsMap, props: room.props, tasks: room.tasks, vents, emergencyButton
+        playerList.forEach(p => {
+            p.tasks = p.role === 'impostor' ? [] : pickRandomTasksForPlayer(TASKS_PER_CREWMATE);
+        });
+
+        const stats = getTaskProgressStats(room);
+        const sabState = getPublicSabotageState(room);
+
+        playerList.forEach(p => {
+            if (p.isBot) return;
+            io.to(p.id).emit('gameStarted', {
+                players: room.players,
+                mapSize,
+                walls,
+                roomsMap,
+                props: room.props,
+                myTasks: p.tasks,
+                taskStats: stats,
+                sabotage: sabState,
+                droppedAmmo: room.droppedAmmo,
+                vents,
+                emergencyButton
+            });
         });
     });
 
@@ -286,30 +1101,57 @@ io.on('connection', (socket) => {
         if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
 
         const p = room.players[socket.id];
-        if (p.isDead || p.inVent) return;
-
-        if (data.angle !== undefined) p.angle = data.angle;
-
-        if (data.dx !== undefined && data.dy !== undefined) {
-            const speed = p.speed * (p.carriedPropId ? 0.82 : 1.0);
-            const nextX = p.x + data.dx * speed;
-            const nextY = p.y + data.dy * speed;
-
-            if (!checkWallCollision(nextX, p.y, p.radius, room.props)) p.x = nextX;
-            if (!checkWallCollision(p.x, nextY, p.radius, room.props)) p.y = nextY;
-
-            if (p.carriedPropId) {
-                const carried = room.props.find(pr => pr.id === p.carriedPropId);
-                if (carried) {
-                    const holdDist = p.radius + Math.max(carried.w, carried.h) * 0.55 + 8;
-                    carried.x = p.x + Math.cos(p.angle) * holdDist - carried.w / 2;
-                    carried.y = p.y + Math.sin(p.angle) * holdDist - carried.h / 2;
-                }
-            }
+        if (p.isDead || p.inVent) {
+            p.moveDx = 0;
+            p.moveDy = 0;
+            p.wantsSprint = false;
+            return;
         }
 
-        if (data.gunDrawn !== undefined && (p.role === 'impostor' || p.role === 'detective')) {
+        if (data.angle !== undefined) p.angle = data.angle;
+        if (data.dx !== undefined) p.moveDx = Number(data.dx) || 0;
+        if (data.dy !== undefined) p.moveDy = Number(data.dy) || 0;
+        if (data.sprinting !== undefined) p.wantsSprint = Boolean(data.sprinting);
+
+        if (data.gunDrawn !== undefined && canCarryAmmo(p.role)) {
             p.hasGunDrawn = Boolean(data.gunDrawn);
+        }
+    });
+
+    socket.on('triggerSabotage', () => {
+        const room = rooms[currentRoom];
+        if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
+        const p = room.players[socket.id];
+        if (p.role !== 'impostor' || p.isDead) return;
+
+        const now = Date.now();
+        const sab = room.sabotage || createDefaultSabotage();
+        room.sabotage = sab;
+
+        if (sab.activeType && now < sab.endsAt) {
+            return socket.emit('notification', 'Ya hay un sabotaje activo.');
+        }
+        if (now - sab.lastTriggeredAt < SABOTAGE_COOLDOWN_MS) {
+            const waitSec = Math.ceil((sab.lastTriggeredAt + SABOTAGE_COOLDOWN_MS - now) / 1000);
+            return socket.emit('notification', `Sabotaje en enfriamiento (${waitSec}s).`);
+        }
+
+        const kinds = ['lights', 'comms'];
+        const chosen = kinds[sab.nextKindIndex % kinds.length];
+        sab.nextKindIndex += 1;
+        sab.activeType = chosen;
+
+        const durationMs = chosen === 'lights' ? 20000 : 10000;
+        sab.endsAt = now + durationMs;
+        sab.lastTriggeredAt = now;
+
+        const sabPublic = getPublicSabotageState(room, now);
+        io.to(room.code).emit('sabotageUpdate', sabPublic);
+
+        if (chosen === 'lights') {
+            io.to(room.code).emit('notification', '¡SABOTAJE (20s)! Se apagaron las zonas iluminadas.');
+        } else {
+            io.to(room.code).emit('notification', '¡SABOTAJE (10s)! Comunicaciones caídas: colores iguales.');
         }
     });
 
@@ -318,11 +1160,47 @@ io.on('connection', (socket) => {
         if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
         const p = room.players[socket.id];
 
-        if (p.isDead || p.inVent || !p.hasGunDrawn || (p.role !== 'impostor' && p.role !== 'detective')) return;
+        if (p.isDead || p.inVent || !canCarryAmmo(p.role)) return;
 
         const now = Date.now();
+
+        if (p.role === 'impostor' && (!p.hasGunDrawn || (p.ammo || 0) <= 0)) {
+            if (now - (p.lastMeleeTime || 0) < MELEE_COOLDOWN_MS) return;
+
+            let closestVictim = null;
+            let bestDist = MELEE_KILL_RANGE;
+            Object.values(room.players).forEach(other => {
+                if (other.id === p.id || other.isDead || other.inVent || other.role === 'impostor') return;
+                const d = Math.hypot(other.x - p.x, other.y - p.y);
+                if (d <= bestDist + (other.radius || 22)) {
+                    bestDist = d;
+                    closestVictim = other;
+                }
+            });
+
+            if (closestVictim) {
+                p.lastMeleeTime = now;
+                killPlayer(room, closestVictim, p);
+                const extraMsg = closestVictim.isBot ? ' (Era un Bot: no cayó munición)' : ' (Cayó 1 bala)';
+                socket.emit('notification', `¡Eliminación cuerpo a cuerpo exitosa!${extraMsg}`);
+            } else if ((p.ammo || 0) <= 0) {
+                socket.emit('notification', 'Sin balas. Acércate a un tripulante para matar o recoge una bala.');
+            } else {
+                socket.emit('notification', 'Saca la pistola con F para disparar o acércate a un objetivo.');
+            }
+            return;
+        }
+
+        if (!p.hasGunDrawn) {
+            return socket.emit('notification', 'Pulsa F para desenfundar la pistola.');
+        }
+        if ((p.ammo || 0) <= 0) {
+            return socket.emit('notification', '¡Sin balas! Recoge una bala caída para recargar.');
+        }
         if (now - p.lastShotTime < 300) return;
+
         p.lastShotTime = now;
+        p.ammo -= 1;
 
         const muzzleDist = p.radius + 18;
         room.bullets.push({
@@ -353,6 +1231,7 @@ io.on('connection', (socket) => {
                 p.inVent = true;
                 p.hasGunDrawn = false;
                 p.carriedPropId = null;
+                p.isSprinting = false;
                 const next = vents[(idx + 1) % vents.length];
                 p.x = next.x;
                 p.y = next.y;
@@ -369,13 +1248,16 @@ io.on('connection', (socket) => {
         const p = room.players[socket.id];
         if (p.isDead || p.role === 'impostor') return;
 
-        const task = room.tasks.find(t => t.id === taskId && !t.completed);
+        const task = (p.tasks || []).find(t => t.id === taskId && !t.completed);
         if (!task) return;
-        if (Math.hypot(p.x - task.x, p.y - task.y) > task.radius + p.radius + 35) return;
+        if (Math.hypot(p.x - task.x, p.y - task.y) > task.radius + p.radius + 45) return;
 
         task.completed = true;
-        io.to(room.code).emit('tasksUpdate', room.tasks);
-        io.to(room.code).emit('notification', `¡Tarea "${task.name}" completada!`);
+        const stats = getTaskProgressStats(room);
+
+        socket.emit('myTasksUpdate', { myTasks: p.tasks, taskStats: stats });
+        io.to(room.code).emit('teamTaskProgress', stats);
+        socket.emit('notification', `¡Completaste "${task.name}"!`);
         checkWinCondition(room);
     });
 
@@ -383,7 +1265,55 @@ io.on('connection', (socket) => {
         const room = rooms[currentRoom];
         if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
         const p = room.players[socket.id];
-        if (p.isDead) return;
+        if (p.isDead || p.inVent) return;
+
+        if (p.role === 'impostor') {
+            const now = Date.now();
+            if (now - (p.lastMeleeTime || 0) >= MELEE_COOLDOWN_MS) {
+                let nearVictim = null;
+                let bestD = MELEE_KILL_RANGE;
+                Object.values(room.players).forEach(other => {
+                    if (other.id === p.id || other.isDead || other.inVent || other.role === 'impostor') return;
+                    const d = Math.hypot(other.x - p.x, other.y - p.y);
+                    if (d <= bestD + (other.radius || 22)) {
+                        bestD = d;
+                        nearVictim = other;
+                    }
+                });
+                if (nearVictim) {
+                    p.lastMeleeTime = now;
+                    killPlayer(room, nearVictim, p);
+                    const extraMsg = nearVictim.isBot ? ' (Era un Bot: no cayó munición)' : ' (Cayó 1 bala)';
+                    socket.emit('notification', `¡Eliminación cuerpo a cuerpo exitosa!${extraMsg}`);
+                    return;
+                }
+            }
+        }
+
+        if (canCarryAmmo(p.role)) {
+            const ammoIdx = (room.droppedAmmo || []).findIndex(
+                a => Math.hypot(p.x - a.x, p.y - a.y) <= p.radius + (a.radius || 14) + 22
+            );
+            if (ammoIdx !== -1) {
+                room.droppedAmmo.splice(ammoIdx, 1);
+                p.ammo = (p.ammo || 0) + 1;
+                socket.emit('notification', `¡Recogiste 1 bala! Tienes ${p.ammo}.`);
+                return;
+            }
+        }
+
+        const now = Date.now();
+        const sab = room.sabotage || createDefaultSabotage();
+        if (sab.activeType && now < sab.endsAt) {
+            const rp = repairPoints[sab.activeType];
+            if (rp && Math.hypot(p.x - rp.x, p.y - rp.y) < rp.radius + p.radius + 30) {
+                sab.activeType = null;
+                sab.endsAt = 0;
+                io.to(room.code).emit('sabotageUpdate', getPublicSabotageState(room, now));
+                io.to(room.code).emit('notification', '¡Sabotaje reparado!');
+                return;
+            }
+        }
 
         if (p.carriedPropId) {
             p.carriedPropId = null;
@@ -421,14 +1351,13 @@ io.on('connection', (socket) => {
             room.votes = {};
             const aliveList = Object.values(room.players).filter(pl => !pl.isDead);
             io.to(room.code).emit('emergencyMeeting', {
-                callerName: p.name,
-                candidates: aliveList.map(pl => ({ id: pl.id, name: pl.name, color: pl.color }))
+                candidates: aliveList.map(pl => ({ id: pl.id, color: pl.color }))
             });
             return;
         }
 
         if (p.role !== 'impostor') {
-            const task = room.tasks.find(t => !t.completed && Math.hypot(p.x - t.x, p.y - t.y) < t.radius + p.radius + 20);
+            const task = (p.tasks || []).find(t => !t.completed && Math.hypot(p.x - t.x, p.y - t.y) < t.radius + p.radius + 30);
             if (task) {
                 socket.emit('openTask', task);
             }
@@ -470,7 +1399,8 @@ io.on('connection', (socket) => {
                 ejected.isDead = true;
                 ejected.hasGunDrawn = false;
                 ejected.carriedPropId = null;
-                message = `¡${ejected.name} fue eliminado por votación!`;
+                dropAmmoAt(room, ejected.x, ejected.y, ejected.isBot);
+                message = '¡Un jugador fue eliminado por votación!';
             }
 
             room.votes = {};
@@ -498,38 +1428,81 @@ io.on('connection', (socket) => {
                 nextHost.isHost = true;
             }
 
-            io.to(currentRoom).emit('lobbyUpdate', { players: remaining });
+            io.to(currentRoom).emit('lobbyUpdate', getLobbyPayload(room));
+            if (room.started && !room.gameOver) {
+                io.to(currentRoom).emit('teamTaskProgress', getTaskProgressStats(room));
+            }
             checkWinCondition(room);
         }
     });
 });
 
+const FPS = 60;
+const DT = 1 / FPS;
+
 setInterval(() => {
+    const now = Date.now();
     Object.values(rooms).forEach(room => {
         if (!room.started || room.gameOver) return;
 
+        const sab = room.sabotage || createDefaultSabotage();
+        if (sab.activeType && now >= sab.endsAt) {
+            sab.activeType = null;
+            sab.endsAt = 0;
+            io.to(room.code).emit('sabotageUpdate', getPublicSabotageState(room, now));
+            io.to(room.code).emit('notification', 'El sabotaje terminó por tiempo.');
+        }
+
         Object.values(room.players).forEach(p => {
-            if (p.isBot && !p.isDead) {
-                const dx = p.targetX - p.x;
-                const dy = p.targetY - p.y;
-                const dist = Math.hypot(dx, dy);
-                if (dist < 14) {
-                    const nextTarget = findSafeSpawn(room.props);
-                    p.targetX = nextTarget.x;
-                    p.targetY = nextTarget.y;
-                } else {
-                    p.angle = Math.atan2(dy, dx);
-                    const nextX = p.x + (dx / dist) * p.speed;
-                    const nextY = p.y + (dy / dist) * p.speed;
-                    const movedX = !checkWallCollision(nextX, p.y, p.radius, room.props);
-                    const movedY = !checkWallCollision(p.x, nextY, p.radius, room.props);
-                    if (movedX) p.x = nextX;
-                    if (movedY) p.y = nextY;
-                    if (!movedX && !movedY) {
-                        const nextTarget = findSafeSpawn(room.props);
-                        p.targetX = nextTarget.x;
-                        p.targetY = nextTarget.y;
+            if (p.isBot) {
+                updateBotBehavior(p, room, now, DT);
+                return;
+            }
+
+            if (p.isDead || p.inVent) {
+                p.isSprinting = false;
+                p.stamina = Math.min(100, (p.stamina ?? 100) + STAMINA_REGEN_PER_SEC * DT);
+                return;
+            }
+
+            const mag = Math.hypot(p.moveDx || 0, p.moveDy || 0);
+            const isMoving = mag > 0.01;
+            const canSprint = Boolean(p.wantsSprint) && isMoving && !p.carriedPropId && (p.stamina ?? 100) > 0;
+
+            if (canSprint) {
+                p.isSprinting = true;
+                p.stamina = Math.max(0, (p.stamina ?? 100) - STAMINA_DRAIN_PER_SEC * DT);
+            } else {
+                p.isSprinting = false;
+                p.stamina = Math.min(100, (p.stamina ?? 100) + STAMINA_REGEN_PER_SEC * DT);
+            }
+
+            const carryFactor = p.carriedPropId ? 0.82 : 1.0;
+            const sprintFactor = p.isSprinting ? SPRINT_MULTIPLIER : 1.0;
+            const currentSpeed = BASE_PLAYER_SPEED * carryFactor * sprintFactor;
+
+            if (isMoving) {
+                const nextX = p.x + (p.moveDx / mag) * currentSpeed;
+                const nextY = p.y + (p.moveDy / mag) * currentSpeed;
+                if (!checkWallCollision(nextX, p.y, p.radius, room.props)) p.x = nextX;
+                if (!checkWallCollision(p.x, nextY, p.radius, room.props)) p.y = nextY;
+
+                if (p.carriedPropId) {
+                    const carried = room.props.find(pr => pr.id === p.carriedPropId);
+                    if (carried) {
+                        const holdDist = p.radius + Math.max(carried.w, carried.h) * 0.55 + 8;
+                        carried.x = p.x + Math.cos(p.angle) * holdDist - carried.w / 2;
+                        carried.y = p.y + Math.sin(p.angle) * holdDist - carried.h / 2;
+                        carried.angle = normalizeAngle((carried.angle || 0) + currentSpeed * 0.035);
                     }
+                }
+            } else if (p.carriedPropId) {
+                const carried = room.props.find(pr => pr.id === p.carriedPropId);
+                if (carried) {
+                    const holdDist = p.radius + Math.max(carried.w, carried.h) * 0.55 + 8;
+                    carried.x = p.x + Math.cos(p.angle) * holdDist - carried.w / 2;
+                    carried.y = p.y + Math.sin(p.angle) * holdDist - carried.h / 2;
+                    carried.angle = normalizeAngle((carried.angle || 0) + normalizeAngle(p.angle - (carried.angle || 0)) * Math.min(1, DT * 6));
                 }
             }
         });
@@ -550,33 +1523,34 @@ setInterval(() => {
                 if (target.id !== b.ownerId && !target.isDead && !target.inVent) {
                     if (Math.hypot(b.x - target.x, b.y - target.y) <= b.radius + target.radius) {
                         const shooter = room.players[b.ownerId];
-                        target.isDead = true;
-                        target.hasGunDrawn = false;
-                        target.carriedPropId = null;
                         room.bullets.splice(i, 1);
-
-                        if (shooter && shooter.role === 'detective' && target.role !== 'impostor') {
-                            shooter.isDead = true;
-                            shooter.hasGunDrawn = false;
-                            shooter.carriedPropId = null;
-                            io.to(room.code).emit('notification', `¡${shooter.name} disparó a un inocente (${target.name}) y cayó!`);
-                        } else {
-                            io.to(room.code).emit('notification', `¡${target.name} fue eliminado de un disparo!`);
-                        }
-                        checkWinCondition(room);
+                        killPlayer(room, target, shooter);
                         break;
                     }
                 }
             }
         }
 
+        const sanitizedPlayers = {};
+        Object.values(room.players).forEach(pl => {
+            sanitizedPlayers[pl.id] = {
+                id: pl.id, color: pl.color, x: pl.x, y: pl.y,
+                radius: pl.radius, role: pl.role, isDead: pl.isDead, inVent: pl.inVent,
+                isHost: pl.isHost, isBot: pl.isBot, angle: pl.angle, hasGunDrawn: pl.hasGunDrawn,
+                ammo: pl.ammo ?? 0, innocentKills: pl.innocentKills ?? 0,
+                stamina: pl.stamina, isSprinting: pl.isSprinting
+            };
+        });
+
         io.to(room.code).emit('gameState', {
-            players: room.players,
+            players: sanitizedPlayers,
             bullets: room.bullets,
-            props: room.props
+            droppedAmmo: room.droppedAmmo || [],
+            props: room.props,
+            sabotage: getPublicSabotageState(room, now)
         });
     });
-}, 1000 / 60);
+}, 1000 / FPS);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Servidor ejecutándose en http://localhost:${PORT}`));

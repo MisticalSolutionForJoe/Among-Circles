@@ -19,7 +19,7 @@
     <div id="setup-screen" class="z-50 fixed inset-0 bg-slate-950 overflow-y-auto flex items-center justify-center p-4 sm:p-6">
         <div class="max-w-xl w-full my-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur-md">
             <h1 class="text-3xl font-extrabold text-center mb-2 tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">AMONG CIRCLES ONLINE</h1>
-            <p class="text-slate-400 text-xs sm:text-sm text-center mb-6">Crea o únete a una sala en línea</p>
+            <p class="text-slate-400 text-xs sm:text-sm text-center mb-6">Crea o únete a una sala en línea (hasta 16 jugadores)</p>
 
             <div id="room-selection-panel" class="space-y-4 mb-6 p-4 bg-slate-950/60 rounded-xl border border-slate-800">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -62,7 +62,7 @@
                         <span id="display-room-code" class="text-2xl font-black text-amber-400 font-mono tracking-widest">---</span>
                     </div>
                     <div class="text-right">
-                        <span id="player-count-badge" class="text-xs bg-slate-700 px-3 py-1 rounded-full text-slate-200 font-bold">1 / 10 Jugadores</span>
+                        <span id="player-count-badge" class="text-xs bg-slate-700 px-3 py-1 rounded-full text-slate-200 font-bold">1 / 16 Jugadores</span>
                     </div>
                 </div>
 
@@ -71,11 +71,33 @@
                     <div id="lobby-player-list" class="space-y-1.5"></div>
                 </div>
 
-                <div id="host-controls" class="space-y-2 p-3 bg-slate-800/40 rounded-xl border border-slate-700/60">
-                    <span class="text-xs font-semibold text-slate-400 block uppercase">Administración de Bots</span>
-                    <div class="flex gap-2">
-                        <button type="button" id="add-bot-btn" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-lg text-xs font-bold transition-all">+ Agregar Bot</button>
-                        <button type="button" id="remove-bot-btn" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-lg text-xs font-bold transition-all text-red-400">- Remover Bot</button>
+                <div id="host-controls" class="space-y-3 p-3 bg-slate-800/40 rounded-xl border border-slate-700/60">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="flex items-center justify-between bg-slate-900/70 px-3 py-2 rounded-xl border border-slate-700/60">
+                            <span class="text-xs font-semibold text-slate-300 uppercase">Impostores</span>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="dec-impostors-btn" class="w-7 h-7 bg-slate-700 hover:bg-slate-600 rounded-lg font-bold text-sm cursor-pointer">-</button>
+                                <span id="impostor-count-label" class="text-sm font-black text-red-400 w-5 text-center">1</span>
+                                <button type="button" id="inc-impostors-btn" class="w-7 h-7 bg-slate-700 hover:bg-slate-600 rounded-lg font-bold text-sm cursor-pointer">+</button>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between bg-slate-900/70 px-3 py-2 rounded-xl border border-slate-700/60">
+                            <span class="text-xs font-semibold text-slate-300 uppercase">Detectives</span>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="dec-detectives-btn" class="w-7 h-7 bg-slate-700 hover:bg-slate-600 rounded-lg font-bold text-sm cursor-pointer">-</button>
+                                <span id="detective-count-label" class="text-sm font-black text-sky-400 w-5 text-center">0</span>
+                                <button type="button" id="inc-detectives-btn" class="w-7 h-7 bg-slate-700 hover:bg-slate-600 rounded-lg font-bold text-sm cursor-pointer">+</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <span class="text-xs font-semibold text-slate-400 block mb-1.5 uppercase">Administración de Bots</span>
+                        <div class="flex gap-2">
+                            <button type="button" id="add-bot-btn" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-lg text-xs font-bold transition-all cursor-pointer">+ Agregar Bot</button>
+                            <button type="button" id="remove-bot-btn" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-lg text-xs font-bold transition-all text-red-400 cursor-pointer">- Remover Bot</button>
+                        </div>
                     </div>
                 </div>
 
@@ -89,20 +111,45 @@
     <canvas id="gameCanvas" class="w-full h-full"></canvas>
 
     <div id="hud-overlay" class="hidden absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-40">
-        <div class="flex justify-between items-start w-full">
-            <div class="bg-slate-900/80 backdrop-blur border border-slate-700/50 p-3 rounded-2xl pointer-events-auto max-w-xs w-full shadow-lg">
-                <div class="flex justify-between items-center mb-1 text-xs font-semibold">
-                    <span class="text-slate-300">Progreso Total Tareas</span>
-                    <span id="task-count-text" class="text-emerald-400">0%</span>
+        <div class="flex justify-between items-start w-full gap-3">
+            <div id="tasks-hud-card" class="bg-slate-900/80 backdrop-blur border border-slate-700/50 p-3 rounded-2xl pointer-events-auto max-w-xs w-full shadow-lg space-y-2.5">
+                <div id="my-tasks-section">
+                    <div class="flex justify-between items-center mb-1 text-xs font-semibold">
+                        <span class="text-slate-300">Mis Misiones</span>
+                        <span id="my-task-count" class="text-sky-400">0/0</span>
+                    </div>
+                    <div id="my-task-list" class="space-y-1 text-[11px] max-h-24 overflow-y-auto pr-1"></div>
                 </div>
-                <div class="w-full bg-slate-800 h-3 rounded-full overflow-hidden border border-slate-700">
-                    <div id="task-bar" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full w-0 transition-all duration-300"></div>
+
+                <div id="team-tasks-section">
+                    <div class="flex justify-between items-center mb-1 text-xs font-semibold">
+                        <span class="text-slate-300">Progreso Tripulación</span>
+                        <span id="task-count-text" class="text-emerald-400">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden border border-slate-700">
+                        <div id="task-bar" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full w-0 transition-all duration-300"></div>
+                    </div>
+                </div>
+
+                <div id="comms-jammed-banner" class="hidden text-xs font-bold text-amber-300 bg-amber-950/60 border border-amber-600/50 rounded-xl p-2">
+                    Comunicaciones interferidas: ve al punto de reparación y pulsa E.
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1 text-xs font-semibold">
+                        <span class="text-slate-300">Stamina (Shift)</span>
+                        <span id="stamina-text" class="text-amber-400">100%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden border border-slate-700">
+                        <div id="stamina-bar" class="bg-gradient-to-r from-amber-500 to-yellow-300 h-full w-full transition-all duration-75"></div>
+                    </div>
                 </div>
             </div>
 
             <div class="flex flex-col items-end space-y-2">
                 <div id="role-banner" class="bg-slate-900/90 border border-slate-700 px-6 py-2 rounded-2xl font-black uppercase text-sm tracking-widest shadow-xl">TRIPULANTE</div>
-                <div id="gun-status-badge" class="hidden bg-slate-900/90 border border-slate-700 px-4 py-1 rounded-xl text-xs font-semibold text-slate-300 shadow">Pistola: Guardada</div>
+                <div id="sabotage-banner" class="hidden bg-red-950/90 border border-red-500 text-red-200 px-4 py-1.5 rounded-xl text-xs font-bold shadow">Sabotaje activo</div>
+                <div id="gun-status-badge" class="hidden bg-slate-900/90 border border-slate-700 px-4 py-1.5 rounded-xl text-xs font-bold text-slate-200 shadow">Pistola: Guardada | Balas: 2</div>
             </div>
         </div>
 
@@ -110,45 +157,55 @@
             <span id="notification-text" class="font-bold text-sm sm:text-base">Notificación</span>
         </div>
 
-        <div class="flex flex-col items-end space-y-3 pointer-events-auto">
-            <button id="btn-action" class="w-16 h-16 sm:w-20 sm:h-20 bg-blue-600/90 border-2 border-blue-400 rounded-full flex flex-col items-center justify-center font-bold text-xs shadow-lg active:scale-95 transition-transform">
-                <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-                <span id="btn-action-label">USAR (E)</span>
-            </button>
-            <button id="btn-gun" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-slate-700/95 border-2 border-slate-400 rounded-full flex flex-col items-center justify-center font-bold text-[10px] sm:text-xs shadow-lg active:scale-95 transition-transform">
-                <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                <span>PISTOLA (F)</span>
-            </button>
-            <button id="btn-kill" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-red-600/90 border-2 border-red-400 rounded-full flex flex-col items-center justify-center font-bold text-xs shadow-lg active:scale-95 transition-transform glow-red">
-                <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                <span id="btn-kill-label">DISPARAR (Q)</span>
-            </button>
-            <button id="btn-vent" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-amber-600/90 border-2 border-amber-400 rounded-full flex flex-col items-center justify-center font-bold text-xs shadow-lg active:scale-95 transition-transform">
-                <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
-                <span>VENT (V)</span>
-            </button>
+        <div class="flex items-end justify-between w-full gap-3">
+            <div class="bg-slate-900/85 backdrop-blur border border-slate-700/70 p-2 rounded-2xl shadow-xl pointer-events-auto">
+                <canvas id="minimapCanvas" width="210" height="155" class="rounded-xl block"></canvas>
+            </div>
+
+            <div class="flex flex-col items-end space-y-3 pointer-events-auto">
+                <button id="btn-action" class="w-16 h-16 sm:w-20 sm:h-20 bg-blue-600/90 border-2 border-blue-400 rounded-full flex flex-col items-center justify-center font-bold text-xs shadow-lg active:scale-95 transition-transform">
+                    <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                    <span id="btn-action-label">USAR (E)</span>
+                </button>
+                <button id="btn-sabotage" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-rose-700/95 border-2 border-rose-400 rounded-full flex flex-col items-center justify-center font-bold text-[10px] sm:text-xs shadow-lg active:scale-95 transition-transform">
+                    <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z"></path></svg>
+                    <span id="btn-sabotage-label">SABOT. (X)</span>
+                </button>
+                <button id="btn-gun" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-slate-700/95 border-2 border-slate-400 rounded-full flex flex-col items-center justify-center font-bold text-[10px] sm:text-xs shadow-lg active:scale-95 transition-transform">
+                    <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                    <span>PISTOLA (F)</span>
+                </button>
+                <button id="btn-kill" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-red-600/90 border-2 border-red-400 rounded-full flex flex-col items-center justify-center font-bold text-[10px] sm:text-xs shadow-lg active:scale-95 transition-transform glow-red">
+                    <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    <span id="btn-kill-label">ATACAR (Q)</span>
+                </button>
+                <button id="btn-vent" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-amber-600/90 border-2 border-amber-400 rounded-full flex flex-col items-center justify-center font-bold text-xs shadow-lg active:scale-95 transition-transform">
+                    <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                    <span>VENT (V)</span>
+                </button>
+            </div>
         </div>
     </div>
 
-    <!-- Modal de Tarea -->
     <div id="task-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-slate-900 border-2 border-slate-700 rounded-2xl p-6 max-w-sm w-full text-center relative shadow-2xl">
-            <h3 class="text-xl font-bold mb-2 text-emerald-400" id="task-title">Tarea</h3>
-            <p class="text-slate-300 text-sm mb-6" id="task-desc">Ubicación</p>
-            <button id="complete-task-btn" class="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold text-white transition-all">Completar Tarea</button>
+            <h3 class="text-xl font-bold mb-2 text-emerald-400" id="task-title">Misión</h3>
+            <p class="text-slate-300 text-sm mb-4" id="task-desc">Ubicación</p>
+            <div class="w-full bg-slate-800 h-3 rounded-full overflow-hidden border border-slate-700 mb-2">
+                <div id="task-progress-bar" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full w-0 transition-none"></div>
+            </div>
+            <p class="text-xs font-semibold text-emerald-300 mb-2" id="task-timer-text">Realizando tarea...</p>
             <button id="close-task-btn" class="absolute top-3 right-3 text-slate-400 hover:text-white text-xl">✕</button>
         </div>
     </div>
 
-    <!-- Modal de Reunión -->
     <div id="meeting-modal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center p-6">
         <h2 class="text-3xl font-black text-red-500 mb-1 tracking-wider">¡REUNIÓN DE EMERGENCIA!</h2>
-        <p id="meeting-caller-text" class="text-slate-400 mb-6 text-sm">Vota para expulsar a un sospechoso</p>
+        <p id="meeting-caller-text" class="text-slate-400 mb-6 text-sm">Vota por un color sospechoso</p>
         <div id="voters-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg mb-6"></div>
         <button id="skip-vote-btn" class="px-6 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl font-bold text-xs uppercase tracking-wider">Saltar Voto (Skip)</button>
     </div>
 
-    <!-- Modal de Fin de Partida -->
     <div id="gameover-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
         <div class="bg-slate-900 border-2 border-slate-700 rounded-2xl p-8 max-w-md w-full text-center shadow-2xl space-y-4">
             <h2 id="gameover-title" class="text-3xl font-black tracking-wide uppercase">PARTIDA TERMINADA</h2>
@@ -164,40 +221,350 @@
         const socket = io();
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimapCanvas');
+        const minimapCtx = minimapCanvas.getContext('2d');
         let windowWidth = window.innerWidth, windowHeight = window.innerHeight;
+
+        const fogCanvas = document.createElement('canvas');
+        const fogCtx = fogCanvas.getContext('2d');
 
         const resizeCanvas = () => { windowWidth = canvas.width = window.innerWidth; windowHeight = canvas.height = window.innerHeight; };
         window.addEventListener('resize', resizeCanvas);
         resizeCanvas();
 
-        let roomCode = null, isHost = false, myId = null, currentTaskModalId = null, meetingActive = false, gameOverActive = false;
-        const visionConfig = { fov: Math.PI / 2, distance: 520, closeRangeRadius: 50 };
-        const localPlayer = { x: 1600, y: 520, radius: 22, speed: 4.2, color: '#3b82f6', name: 'Jugador', role: 'crewmate', isDead: false, inVent: false, angle: 0, hasGunDrawn: false };
+        let roomCode = null, isHost = false, myId = null, currentTaskModalId = null, meetingActive = false, gameOverActive = false, inActiveMatch = false;
+        let taskIntervalId = null;
+        let currentImpostorSetting = 1, currentDetectiveSetting = 0, maxPlayersCap = 16;
+        let worldSize = { width: 4600, height: 3400 };
 
-        let remotePlayers = {}, bullets = [], props = [], tasks = [], vents = [], walls = [], roomsMap = [];
-        let emergencyButton = { x: 1600, y: 440, radius: 38 };
+        const baseVisionConfig = { fov: Math.PI / 2, distance: 540, closeRangeRadius: 56 };
+        const localPlayer = {
+            x: 2300, y: 760, radius: 22, speed: 4.2, color: '#3b82f6',
+            role: 'crewmate', isDead: false, inVent: false, angle: -Math.PI / 2,
+            hasGunDrawn: false, ammo: 0, innocentKills: 0, stamina: 100, isSprinting: false
+        };
+
+        let remotePlayers = {}, bullets = [], droppedAmmo = [], props = [], myTasks = [], vents = [], walls = [], roomsMap = [];
+        let taskStats = { completed: 0, total: 0 };
+        let sabotageState = { activeType: null, remainingSec: 0, cooldownRemainingSec: 0, repairPoint: null };
+        let emergencyButton = { x: 2300, y: 660, radius: 38 };
         const keys = {};
 
-        function updateTaskProgress() {
-            const total = tasks.length || 1;
-            const pct = Math.round((tasks.filter(t => t.completed).length / total) * 100);
-            document.getElementById('task-bar').style.width = `${pct}%`;
-            document.getElementById('task-count-text').innerText = `${pct}%`;
+        const COMMS_MASK_COLOR = '#64748b';
+
+        function isModalOpen() {
+            return meetingActive || gameOverActive ||
+                !document.getElementById('task-modal').classList.contains('hidden');
         }
 
-        function updateGunUI() {
-            const canUse = localPlayer.role === 'impostor' || localPlayer.role === 'detective';
+        function requestMatchPointerLock() {
+            if (!inActiveMatch || isModalOpen()) return;
+            if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+                try {
+                    const p = canvas.requestPointerLock();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                } catch (_) {}
+            }
+        }
+
+        function releaseMatchPointerLock() {
+            if (document.pointerLockElement && document.exitPointerLock) {
+                try { document.exitPointerLock(); } catch (_) {}
+            }
+        }
+
+        function clearTaskTimer() {
+            if (taskIntervalId !== null) {
+                clearInterval(taskIntervalId);
+                taskIntervalId = null;
+            }
+        }
+
+        function closeTaskModal() {
+            clearTaskTimer();
+            currentTaskModalId = null;
+            document.getElementById('task-modal').classList.add('hidden');
+            requestMatchPointerLock();
+        }
+
+        function isLightsSabotageActive() {
+            return sabotageState.activeType === 'lights' && (sabotageState.remainingSec || 0) > 0;
+        }
+
+        function isCommsSabotageActive() {
+            return sabotageState.activeType === 'comms' && (sabotageState.remainingSec || 0) > 0;
+        }
+
+        function isRoomCurrentlyLit(room) {
+            return Boolean(room && room.lit && !isLightsSabotageActive());
+        }
+
+        function canCarryAmmo() {
+            return localPlayer.role === 'impostor' || localPlayer.role === 'detective';
+        }
+
+        function hasNearbyMeleeTarget() {
+            if (localPlayer.role !== 'impostor' || localPlayer.isDead || localPlayer.inVent) return false;
+            return Object.values(remotePlayers).some(other => {
+                if (other.id === myId || other.isDead || other.inVent || other.role === 'impostor') return false;
+                return Math.hypot(other.x - localPlayer.x, other.y - localPlayer.y) <= 76 + (other.radius || 22);
+            });
+        }
+
+        function hasNearbyAmmo() {
+            if (!canCarryAmmo() || localPlayer.isDead || localPlayer.inVent) return false;
+            return droppedAmmo.some(a => Math.hypot(a.x - localPlayer.x, a.y - localPlayer.y) <= localPlayer.radius + (a.radius || 14) + 22);
+        }
+
+        function isPointInPolygon(px, py, points) {
+            if (!Array.isArray(points) || points.length < 3) return false;
+            let inside = false;
+            for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+                const xi = points[i].x, yi = points[i].y;
+                const xj = points[j].x, yj = points[j].y;
+                const intersect = ((yi > py) !== (yj > py)) &&
+                    (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-8) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        function isInsideLitRoom(x, y) {
+            if (isLightsSabotageActive()) return false;
+            return roomsMap.some(r => isRoomCurrentlyLit(r) && isPointInPolygon(x, y, r.points));
+        }
+
+        function getActiveVisionConfig() {
+            if (isLightsSabotageActive() && localPlayer.role !== 'impostor') {
+                return { fov: Math.PI / 3, distance: 230, closeRangeRadius: 28, inLitRoom: false };
+            }
+            const inLitRoom = isInsideLitRoom(localPlayer.x, localPlayer.y);
+            if (inLitRoom) {
+                return { fov: Math.PI * 1.15, distance: 660, closeRangeRadius: 150, inLitRoom: true };
+            }
+            return { ...baseVisionConfig, inLitRoom: false };
+        }
+
+        function updateSabotageUI(sab = sabotageState) {
+            sabotageState = sab || { activeType: null, remainingSec: 0, cooldownRemainingSec: 0, repairPoint: null };
+
+            const commsJammed = isCommsSabotageActive();
+            document.getElementById('my-tasks-section').classList.toggle('hidden', commsJammed);
+            document.getElementById('team-tasks-section').classList.toggle('hidden', commsJammed);
+            document.getElementById('comms-jammed-banner').classList.toggle('hidden', !commsJammed);
+
+            const sabBanner = document.getElementById('sabotage-banner');
+            if (sabotageState.activeType) {
+                sabBanner.classList.remove('hidden');
+                const label = sabotageState.activeType === 'lights'
+                    ? 'Zonas de luz apagadas'
+                    : 'Comunicaciones caídas (colores iguales)';
+                sabBanner.innerText = `${label} (${sabotageState.remainingSec}s)`;
+            } else {
+                sabBanner.classList.add('hidden');
+            }
+
+            const sabBtn = document.getElementById('btn-sabotage');
+            const sabLabel = document.getElementById('btn-sabotage-label');
+            if (localPlayer.role === 'impostor') {
+                sabBtn.classList.remove('hidden');
+                if (sabotageState.activeType) {
+                    sabLabel.innerText = `ACTIVO (${sabotageState.remainingSec}s)`;
+                } else if (sabotageState.cooldownRemainingSec > 0) {
+                    sabLabel.innerText = `${sabotageState.cooldownRemainingSec}s`;
+                } else {
+                    sabLabel.innerText = 'SABOT. (X)';
+                }
+            } else {
+                sabBtn.classList.add('hidden');
+            }
+        }
+
+        function renderMyTasksHUD() {
+            const listEl = document.getElementById('my-task-list');
+            const countEl = document.getElementById('my-task-count');
+
+            if (localPlayer.role === 'impostor') {
+                countEl.innerText = 'Impostor';
+                listEl.innerHTML = `<div class="text-red-400">Mata cerca o dispara (Q), recoge balas (E), sabotea (X) o usa conductos (V).</div>`;
+                return;
+            }
+
+            const doneCount = myTasks.filter(t => t.completed).length;
+            countEl.innerText = `${doneCount}/${myTasks.length}`;
+            listEl.innerHTML = myTasks.map(t => `
+                <div class="flex items-center justify-between gap-2 ${t.completed ? 'line-through text-emerald-400/80' : 'text-slate-200'}">
+                    <span class="truncate">${t.completed ? '✓' : '•'} ${t.name}</span>
+                    <span class="text-[10px] text-slate-400 shrink-0">${t.room}</span>
+                </div>
+            `).join('');
+        }
+
+        function updateTaskProgress(stats = taskStats) {
+            taskStats = stats || { completed: 0, total: 0 };
+            const total = taskStats.total || 1;
+            const pct = taskStats.total > 0 ? Math.round((taskStats.completed / total) * 100) : 0;
+            document.getElementById('task-bar').style.width = `${pct}%`;
+            document.getElementById('task-count-text').innerText = `${pct}%`;
+            renderMyTasksHUD();
+        }
+
+        function renderLobbyState(data) {
+            maxPlayersCap = data.maxPlayers || 16;
+            currentImpostorSetting = Number(data.impostorCount) || 1;
+            currentDetectiveSetting = Number(data.detectiveCount) || 0;
+
+            const hostEntry = data.players.find(p => p.id === myId);
+            if (hostEntry) {
+                isHost = Boolean(hostEntry.isHost);
+            }
+            document.getElementById('host-controls').style.display = isHost ? 'block' : 'none';
+            document.getElementById('start-game-btn').style.display = isHost ? 'block' : 'none';
+            document.getElementById('impostor-count-label').innerText = `${currentImpostorSetting}`;
+            document.getElementById('detective-count-label').innerText = `${currentDetectiveSetting}`;
+            document.getElementById('player-count-badge').innerText = `${data.players.length} / ${maxPlayersCap} Jugadores`;
+
+            const listContainer = document.getElementById('lobby-player-list');
+            listContainer.innerHTML = '';
+            data.players.forEach(p => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between bg-slate-900 p-2 rounded-lg border border-slate-800 text-xs';
+                item.innerHTML = `<div class="flex items-center space-x-2"><div class="w-4 h-4 rounded-full" style="background-color: ${p.color}"></div><span class="font-bold">${p.name} ${p.id === myId ? '(Tú)' : ''}</span></div><span class="text-[10px] text-slate-500 uppercase">${p.isBot ? 'BOT' : (p.isHost ? 'Host' : 'Jugador')}</span>`;
+                listContainer.appendChild(item);
+            });
+        }
+
+        function normalizeAngleDiff(a, b) {
+            let diff = a - b;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            return diff;
+        }
+
+        function segmentIntersectsRect(x1, y1, x2, y2, r) {
+            let t0 = 0, t1 = 1;
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const checks = [
+                [-dx, x1 - r.x],
+                [dx, r.x + r.w - x1],
+                [-dy, y1 - r.y],
+                [dy, r.y + r.h - y1]
+            ];
+            for (const [p, q] of checks) {
+                if (Math.abs(p) < 1e-8) {
+                    if (q < 0) return false;
+                } else {
+                    const t = q / p;
+                    if (p < 0) {
+                        if (t > t1) return false;
+                        if (t > t0) t0 = t;
+                    } else {
+                        if (t < t0) return false;
+                        if (t < t1) t1 = t;
+                    }
+                }
+            }
+            return t0 <= t1;
+        }
+
+        function hasLineOfSight(x1, y1, x2, y2) {
+            if (walls.some(w => w.w > 0 && w.h > 0 && segmentIntersectsRect(x1, y1, x2, y2, w))) {
+                return false;
+            }
+            if (props.some(p => segmentIntersectsRect(x1, y1, x2, y2, p))) {
+                return false;
+            }
+            return true;
+        }
+
+        function isPlayerVisible(target) {
+            if (!target || target.id === myId) return true;
+            if (target.inVent) return false;
+            if (localPlayer.isDead || localPlayer.inVent) return false;
+
+            const vis = getActiveVisionConfig();
+            const dx = target.x - localPlayer.x;
+            const dy = target.y - localPlayer.y;
+            const dist = Math.hypot(dx, dy);
+            const targetR = target.radius || 22;
+
+            if (!hasLineOfSight(localPlayer.x, localPlayer.y, target.x, target.y)) {
+                return false;
+            }
+
+            if (dist <= vis.closeRangeRadius + targetR) {
+                return true;
+            }
+
+            if (dist - targetR > vis.distance) {
+                return false;
+            }
+
+            const angleToTarget = Math.atan2(dy, dx);
+            const angularMargin = Math.min(0.35, targetR / Math.max(dist, 1));
+            const diff = Math.abs(normalizeAngleDiff(angleToTarget, localPlayer.angle));
+            return diff <= vis.fov / 2 + angularMargin;
+        }
+
+        function updateStaminaUI(staminaVal, sprinting) {
+            const pct = Math.max(0, Math.min(100, Math.round(staminaVal ?? 100)));
+            const bar = document.getElementById('stamina-bar');
+            const text = document.getElementById('stamina-text');
+            bar.style.width = `${pct}%`;
+            text.innerText = `${pct}%`;
+            if (pct <= 20) {
+                bar.className = 'bg-gradient-to-r from-red-500 to-orange-400 h-full transition-all duration-75';
+            } else if (sprinting) {
+                bar.className = 'bg-gradient-to-r from-sky-400 to-cyan-300 h-full transition-all duration-75';
+            } else {
+                bar.className = 'bg-gradient-to-r from-amber-500 to-yellow-300 h-full transition-all duration-75';
+            }
+        }
+
+        function updateCombatAndGunUI() {
+            const canUse = canCarryAmmo();
             const badge = document.getElementById('gun-status-badge');
-            if (!canUse) return badge.classList.add('hidden');
+            const killLabel = document.getElementById('btn-kill-label');
+            const actionLabel = document.getElementById('btn-action-label');
+
+            if (!canUse) {
+                badge.classList.add('hidden');
+                actionLabel.innerText = 'USAR (E)';
+                return;
+            }
+
             badge.classList.remove('hidden');
-            badge.innerText = localPlayer.hasGunDrawn ? 'Pistola: Desenfundada (Q para disparar)' : 'Pistola: Guardada (F para sacar)';
+            const gunStateText = localPlayer.hasGunDrawn ? 'Pistola: Lista' : 'Pistola: Guardada (F)';
+            const detWarning = localPlayer.role === 'detective' ? ` | Error: ${localPlayer.innocentKills}/2` : '';
+            badge.innerText = `${gunStateText} | Balas: ${localPlayer.ammo}${detWarning}`;
+
+            if (localPlayer.role === 'impostor') {
+                if (localPlayer.hasGunDrawn && localPlayer.ammo > 0) {
+                    killLabel.innerText = `DISP. (${localPlayer.ammo})`;
+                } else if (hasNearbyMeleeTarget()) {
+                    killLabel.innerText = 'MATAR (Q)';
+                } else {
+                    killLabel.innerText = 'ATACAR (Q)';
+                }
+            } else {
+                killLabel.innerText = `DISP. (${localPlayer.ammo})`;
+            }
+
+            if (hasNearbyMeleeTarget()) {
+                actionLabel.innerText = 'MATAR (E)';
+            } else if (hasNearbyAmmo()) {
+                actionLabel.innerText = 'BALA (E)';
+            } else {
+                actionLabel.innerText = 'USAR (E)';
+            }
         }
 
         function toggleGun() {
             if (localPlayer.isDead || localPlayer.inVent) return;
-            if (localPlayer.role === 'impostor' || localPlayer.role === 'detective') {
+            if (canCarryAmmo()) {
                 localPlayer.hasGunDrawn = !localPlayer.hasGunDrawn;
-                updateGunUI();
+                updateCombatAndGunUI();
                 socket.emit('playerInput', { gunDrawn: localPlayer.hasGunDrawn });
             }
         }
@@ -223,6 +590,20 @@
             });
         });
 
+        document.getElementById('dec-impostors-btn').addEventListener('click', () => {
+            socket.emit('setImpostorCount', currentImpostorSetting - 1);
+        });
+        document.getElementById('inc-impostors-btn').addEventListener('click', () => {
+            socket.emit('setImpostorCount', currentImpostorSetting + 1);
+        });
+
+        document.getElementById('dec-detectives-btn').addEventListener('click', () => {
+            socket.emit('setDetectiveCount', currentDetectiveSetting - 1);
+        });
+        document.getElementById('inc-detectives-btn').addEventListener('click', () => {
+            socket.emit('setDetectiveCount', currentDetectiveSetting + 1);
+        });
+
         document.getElementById('add-bot-btn').addEventListener('click', () => socket.emit('addBot'));
         document.getElementById('remove-bot-btn').addEventListener('click', () => socket.emit('removeBot'));
         document.getElementById('start-game-btn').addEventListener('click', () => socket.emit('startGame'));
@@ -230,54 +611,44 @@
 
         socket.on('roomJoined', (data) => {
             roomCode = data.code; isHost = data.isHost; myId = data.myId;
+            maxPlayersCap = data.maxPlayers || 16;
             document.getElementById('room-selection-panel').classList.add('hidden');
             document.getElementById('lobby-panel').classList.remove('hidden');
             document.getElementById('display-room-code').innerText = roomCode;
-            document.getElementById('host-controls').style.display = isHost ? 'block' : 'none';
-            document.getElementById('start-game-btn').style.display = isHost ? 'block' : 'none';
         });
 
         socket.on('lobbyUpdate', (data) => {
-            const hostEntry = data.players.find(p => p.id === myId);
-            if (hostEntry) {
-                isHost = Boolean(hostEntry.isHost);
-                document.getElementById('host-controls').style.display = isHost ? 'block' : 'none';
-                document.getElementById('start-game-btn').style.display = isHost ? 'block' : 'none';
-            }
-            document.getElementById('player-count-badge').innerText = `${data.players.length} / 10 Jugadores`;
-            const listContainer = document.getElementById('lobby-player-list');
-            listContainer.innerHTML = '';
-            data.players.forEach(p => {
-                const item = document.createElement('div');
-                item.className = 'flex items-center justify-between bg-slate-900 p-2 rounded-lg border border-slate-800 text-xs';
-                item.innerHTML = `<div class="flex items-center space-x-2"><div class="w-4 h-4 rounded-full" style="background-color: ${p.color}"></div><span class="font-bold">${p.name} ${p.id === myId ? '(Tú)' : ''}</span></div><span class="text-[10px] text-slate-500 uppercase">${p.isBot ? 'BOT' : (p.isHost ? 'Host' : 'Jugador')}</span>`;
-                listContainer.appendChild(item);
-            });
+            renderLobbyState(data);
         });
 
         socket.on('gameStarted', (initialState) => {
+            clearTaskTimer();
             gameOverActive = false;
             meetingActive = false;
+            inActiveMatch = true;
             document.getElementById('gameover-modal').classList.add('hidden');
             document.getElementById('meeting-modal').classList.add('hidden');
             document.getElementById('task-modal').classList.add('hidden');
             document.getElementById('setup-screen').classList.add('hidden');
             document.getElementById('hud-overlay').classList.remove('hidden');
 
+            if (initialState.mapSize) worldSize = initialState.mapSize;
             walls = initialState.walls;
             roomsMap = initialState.roomsMap;
             vents = initialState.vents;
-            tasks = initialState.tasks;
+            myTasks = initialState.myTasks || [];
             props = initialState.props;
+            droppedAmmo = initialState.droppedAmmo || [];
             if (initialState.emergencyButton) emergencyButton = initialState.emergencyButton;
 
             const me = initialState.players[myId];
             localPlayer.role = me.role; localPlayer.x = me.x; localPlayer.y = me.y;
-            localPlayer.color = me.color; localPlayer.name = me.name;
-            localPlayer.isDead = false; localPlayer.inVent = false; localPlayer.hasGunDrawn = false;
-
-            updateTaskProgress();
-            updateGunUI();
+            localPlayer.color = me.color;
+            localPlayer.angle = -Math.PI / 2;
+            localPlayer.isDead = false; localPlayer.inVent = false;
+            localPlayer.hasGunDrawn = false; localPlayer.ammo = me.ammo ?? 0;
+            localPlayer.innocentKills = me.innocentKills ?? 0;
+            localPlayer.stamina = 100; localPlayer.isSprinting = false;
 
             const isImp = me.role === 'impostor', isDet = me.role === 'detective';
             const roleBanner = document.getElementById('role-banner');
@@ -287,61 +658,105 @@
             else { roleBanner.innerText = 'TRIPULANTE'; roleBanner.className = 'bg-emerald-950/90 border border-emerald-600 text-emerald-400 px-6 py-2 rounded-2xl font-black uppercase text-sm tracking-widest shadow-xl'; }
 
             document.getElementById('btn-vent').classList.toggle('hidden', !isImp);
+            document.getElementById('btn-sabotage').classList.toggle('hidden', !isImp);
             document.getElementById('btn-gun').classList.toggle('hidden', !(isImp || isDet));
             document.getElementById('btn-kill').classList.toggle('hidden', !(isImp || isDet));
 
+            updateTaskProgress(initialState.taskStats || { completed: 0, total: 0 });
+            updateSabotageUI(initialState.sabotage || sabotageState);
+            updateStaminaUI(100, false);
+            updateCombatAndGunUI();
+
+            requestMatchPointerLock();
             requestAnimationFrame(gameLoop);
         });
 
         socket.on('gameState', (state) => {
             remotePlayers = state.players;
             bullets = state.bullets;
+            droppedAmmo = state.droppedAmmo || [];
             props = state.props;
+            if (state.sabotage) updateSabotageUI(state.sabotage);
             const me = remotePlayers[myId];
             if (me) {
                 localPlayer.isDead = me.isDead;
                 localPlayer.inVent = me.inVent;
                 localPlayer.hasGunDrawn = me.hasGunDrawn;
-                updateGunUI();
+                localPlayer.ammo = me.ammo ?? 0;
+                localPlayer.innocentKills = me.innocentKills ?? 0;
+                localPlayer.stamina = me.stamina ?? 100;
+                localPlayer.isSprinting = Boolean(me.isSprinting);
+                updateStaminaUI(localPlayer.stamina, localPlayer.isSprinting);
+                updateCombatAndGunUI();
             }
         });
 
-        socket.on('tasksUpdate', (updatedTasks) => {
-            tasks = updatedTasks;
-            updateTaskProgress();
+        socket.on('sabotageUpdate', (sab) => {
+            updateSabotageUI(sab);
         });
 
+        socket.on('myTasksUpdate', ({ myTasks: updated, taskStats: stats }) => {
+            myTasks = updated || [];
+            updateTaskProgress(stats);
+        });
+
+        socket.on('teamTaskProgress', (stats) => {
+            updateTaskProgress(stats);
+        });
+
+        // Tareas de 3 a 5 segundos con barra de progreso automática
         socket.on('openTask', (task) => {
+            clearTaskTimer();
             currentTaskModalId = task.id;
-            document.getElementById('task-title').innerText = `Tarea: ${task.name}`;
+            const durationSec = 3 + Math.random() * 2; // 3 a 5 segundos
+            const startTime = performance.now();
+            const durationMs = durationSec * 1000;
+
+            document.getElementById('task-title').innerText = `Misión: ${task.name}`;
             document.getElementById('task-desc').innerText = `Ubicación: ${task.room}`;
+            const barEl = document.getElementById('task-progress-bar');
+            const timerTextEl = document.getElementById('task-timer-text');
+            barEl.style.width = '0%';
+            timerTextEl.innerText = `Completando... (${durationSec.toFixed(1)}s)`;
             document.getElementById('task-modal').classList.remove('hidden');
+            releaseMatchPointerLock();
+
+            const taskIdToComplete = task.id;
+            taskIntervalId = setInterval(() => {
+                const elapsed = performance.now() - startTime;
+                const ratio = Math.min(1, elapsed / durationMs);
+                const remaining = Math.max(0, (durationMs - elapsed) / 1000);
+                barEl.style.width = `${Math.round(ratio * 100)}%`;
+                timerTextEl.innerText = `Completando... (${remaining.toFixed(1)}s)`;
+
+                if (ratio >= 1) {
+                    socket.emit('completeTask', taskIdToComplete);
+                    closeTaskModal();
+                }
+            }, 50);
         });
 
-        document.getElementById('complete-task-btn').addEventListener('click', () => {
-            if (currentTaskModalId !== null) {
-                socket.emit('completeTask', currentTaskModalId);
-                currentTaskModalId = null;
-            }
-            document.getElementById('task-modal').classList.add('hidden');
-        });
-        document.getElementById('close-task-btn').addEventListener('click', () => {
-            currentTaskModalId = null;
-            document.getElementById('task-modal').classList.add('hidden');
-        });
+        document.getElementById('close-task-btn').addEventListener('click', closeTaskModal);
 
-        socket.on('emergencyMeeting', ({ callerName, candidates }) => {
+        socket.on('emergencyMeeting', ({ candidates }) => {
             if (gameOverActive) return;
+            clearTaskTimer();
             meetingActive = true;
+            releaseMatchPointerLock();
             document.getElementById('task-modal').classList.add('hidden');
-            document.getElementById('meeting-caller-text').innerText = `${callerName} convocó una reunión. Vota a un sospechoso:`;
+            const commsActive = isCommsSabotageActive();
+            document.getElementById('meeting-caller-text').innerText = commsActive
+                ? '¡Comunicaciones caídas! Todos los colores se ven iguales:'
+                : 'Reunión convocada. Vota por un color sospechoso:';
             const votersList = document.getElementById('voters-list');
             votersList.innerHTML = '';
 
             candidates.forEach(c => {
+                const shownColor = commsActive ? COMMS_MASK_COLOR : c.color;
+                const selfTag = c.id === myId ? '(Tú)' : '';
                 const card = document.createElement('div');
                 card.className = 'bg-slate-800 border border-slate-700 p-3 rounded-xl flex items-center justify-between cursor-pointer hover:border-red-500 transition-all';
-                card.innerHTML = `<div class="flex items-center space-x-3"><div class="w-8 h-8 rounded-full border-2 border-white/20" style="background-color: ${c.color}"></div><span class="font-bold text-sm">${c.name} ${c.id === myId ? '(Tú)' : ''}</span></div><span class="text-xs bg-slate-700 px-2 py-1 rounded text-slate-300">Votar</span>`;
+                card.innerHTML = `<div class="flex items-center space-x-3"><div class="w-8 h-8 rounded-full border-2 border-white/20" style="background-color: ${shownColor}"></div><span class="font-bold text-sm text-slate-300">${selfTag}</span></div><span class="text-xs bg-slate-700 px-2 py-1 rounded text-slate-300">Votar</span>`;
                 card.addEventListener('click', () => {
                     if (localPlayer.isDead) return;
                     socket.emit('castVote', { targetId: c.id });
@@ -362,11 +777,15 @@
             meetingActive = false;
             document.getElementById('meeting-modal').classList.add('hidden');
             showNotification(message);
+            requestMatchPointerLock();
         });
 
         socket.on('gameOver', ({ won, reason, isHost: hostFlag }) => {
+            clearTaskTimer();
             gameOverActive = true;
             meetingActive = false;
+            inActiveMatch = false;
+            releaseMatchPointerLock();
             document.getElementById('meeting-modal').classList.add('hidden');
             document.getElementById('task-modal').classList.add('hidden');
 
@@ -382,56 +801,82 @@
             document.getElementById('gameover-modal').classList.remove('hidden');
         });
 
-        socket.on('returnedToLobby', ({ players }) => {
+        socket.on('returnedToLobby', (data) => {
+            clearTaskTimer();
             gameOverActive = false;
+            inActiveMatch = false;
+            releaseMatchPointerLock();
             document.getElementById('gameover-modal').classList.add('hidden');
             document.getElementById('hud-overlay').classList.add('hidden');
             document.getElementById('setup-screen').classList.remove('hidden');
             document.getElementById('room-selection-panel').classList.add('hidden');
             document.getElementById('lobby-panel').classList.remove('hidden');
-            const me = players.find(p => p.id === myId);
-            if (me) isHost = Boolean(me.isHost);
-            document.getElementById('host-controls').style.display = isHost ? 'block' : 'none';
-            document.getElementById('start-game-btn').style.display = isHost ? 'block' : 'none';
-            document.getElementById('player-count-badge').innerText = `${players.length} / 10 Jugadores`;
-            const listContainer = document.getElementById('lobby-player-list');
-            listContainer.innerHTML = '';
-            players.forEach(p => {
-                const item = document.createElement('div');
-                item.className = 'flex items-center justify-between bg-slate-900 p-2 rounded-lg border border-slate-800 text-xs';
-                item.innerHTML = `<div class="flex items-center space-x-2"><div class="w-4 h-4 rounded-full" style="background-color: ${p.color}"></div><span class="font-bold">${p.name} ${p.id === myId ? '(Tú)' : ''}</span></div><span class="text-[10px] text-slate-500 uppercase">${p.isBot ? 'BOT' : (p.isHost ? 'Host' : 'Jugador')}</span>`;
-                listContainer.appendChild(item);
-            });
+            renderLobbyState(data);
         });
 
         socket.on('notification', (msg) => showNotification(msg));
 
-        const mouse = { x: windowWidth / 2, y: windowHeight / 2 };
-        window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+        // Ocultar y bloquear mouse en partida + rotar vista con el movimiento del mouse
+        canvas.addEventListener('mousedown', () => {
+            if (inActiveMatch && !isModalOpen()) {
+                requestMatchPointerLock();
+            }
+        });
+
+        window.addEventListener('mousemove', e => {
+            if (!inActiveMatch || localPlayer.isDead || localPlayer.inVent || isModalOpen()) return;
+            const deltaX = typeof e.movementX === 'number' ? e.movementX : 0;
+            if (deltaX !== 0) {
+                localPlayer.angle = normalizeAngleDiff(localPlayer.angle + deltaX * 0.0045, 0);
+            }
+        });
 
         window.addEventListener('keydown', e => {
+            if (e.key === 'Shift') keys['shift'] = true;
             const k = e.key.toLowerCase();
             keys[k] = true;
-            if (meetingActive || gameOverActive) return;
+            if (isModalOpen()) return;
             if (k === 'e') socket.emit('actionPress');
             if (k === 'f') toggleGun();
             if (k === 'q') socket.emit('shoot');
             if (k === 'v') socket.emit('toggleVent');
+            if (k === 'x') socket.emit('triggerSabotage');
         });
-        window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+        window.addEventListener('keyup', e => {
+            if (e.key === 'Shift') keys['shift'] = false;
+            keys[e.key.toLowerCase()] = false;
+        });
+        window.addEventListener('blur', () => {
+            Object.keys(keys).forEach(k => keys[k] = false);
+        });
 
-        document.getElementById('btn-action').addEventListener('click', () => { if (!meetingActive && !gameOverActive) socket.emit('actionPress'); });
+        document.getElementById('btn-action').addEventListener('click', () => { if (!isModalOpen()) socket.emit('actionPress'); });
+        document.getElementById('btn-sabotage').addEventListener('click', () => { if (!isModalOpen()) socket.emit('triggerSabotage'); });
         document.getElementById('btn-gun').addEventListener('click', toggleGun);
-        document.getElementById('btn-kill').addEventListener('click', () => { if (!meetingActive && !gameOverActive) socket.emit('shoot'); });
-        document.getElementById('btn-vent').addEventListener('click', () => { if (!meetingActive && !gameOverActive) socket.emit('toggleVent'); });
+        document.getElementById('btn-kill').addEventListener('click', () => { if (!isModalOpen()) socket.emit('shoot'); });
+        document.getElementById('btn-vent').addEventListener('click', () => { if (!isModalOpen()) socket.emit('toggleVent'); });
 
         function updateMovement() {
-            if (localPlayer.isDead || localPlayer.inVent || meetingActive || gameOverActive) return;
-            localPlayer.angle = Math.atan2(mouse.y - windowHeight / 2, mouse.x - windowWidth / 2);
-            let dx = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
-            let dy = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
-            if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
-            socket.emit('playerInput', { dx, dy, angle: localPlayer.angle });
+            if (!inActiveMatch || localPlayer.isDead || localPlayer.inVent || isModalOpen()) return;
+
+            const screenX = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
+            const screenY = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
+
+            const rot = localPlayer.angle + Math.PI / 2;
+            const cosR = Math.cos(rot);
+            const sinR = Math.sin(rot);
+
+            let dx = screenX * cosR - screenY * sinR;
+            let dy = screenX * sinR + screenY * cosR;
+
+            const mag = Math.hypot(dx, dy);
+            if (mag > 1) {
+                dx /= mag;
+                dy /= mag;
+            }
+
+            const sprinting = Boolean(keys['shift'] || keys['shiftleft'] || keys['shiftright']);
+            socket.emit('playerInput', { dx, dy, angle: localPlayer.angle, sprinting });
         }
 
         function showNotification(msg) {
@@ -441,32 +886,209 @@
             setTimeout(() => box.classList.add('translate-y-10', 'opacity-0'), 3000);
         }
 
-        function drawVisionCone() {
+        function drawPolygonRoom(room) {
+            if (!room.points || room.points.length < 3) return;
+            const currentlyLit = isRoomCurrentlyLit(room);
             ctx.save();
-            ctx.fillStyle = 'rgba(5, 7, 15, 0.96)';
-            if (localPlayer.isDead || localPlayer.inVent) {
-                ctx.fillRect(-windowWidth, -windowHeight, 3200 + windowWidth * 2, 2400 + windowHeight * 2);
-                ctx.restore(); return;
-            }
             ctx.beginPath();
-            ctx.rect(localPlayer.x - windowWidth, localPlayer.y - windowHeight, windowWidth * 2, windowHeight * 2);
-            ctx.moveTo(localPlayer.x, localPlayer.y);
-            ctx.arc(localPlayer.x, localPlayer.y, visionConfig.distance, localPlayer.angle - visionConfig.fov / 2, localPlayer.angle + visionConfig.fov / 2, false);
+            ctx.moveTo(room.points[0].x, room.points[0].y);
+            for (let i = 1; i < room.points.length; i++) {
+                ctx.lineTo(room.points[i].x, room.points[i].y);
+            }
             ctx.closePath();
-            ctx.moveTo(localPlayer.x + visionConfig.closeRangeRadius, localPlayer.y);
-            ctx.arc(localPlayer.x, localPlayer.y, visionConfig.closeRangeRadius, 0, Math.PI * 2, false);
-            ctx.fill('evenodd');
+
+            ctx.fillStyle = currentlyLit ? '#334866' : '#1b2536';
+            ctx.fill();
+
+            ctx.strokeStyle = currentlyLit ? 'rgba(253, 224, 71, 0.28)' : 'rgba(71, 85, 105, 0.25)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.fillStyle = currentlyLit ? 'rgba(254, 240, 138, 0.55)' : 'rgba(148, 163, 184, 0.25)';
+            ctx.font = '800 28px Inter';
+            ctx.textAlign = 'center';
+            const statusSuffix = room.lit && isLightsSabotageActive() ? ' (APAGADA)' : '';
+            ctx.fillText(`${room.name}${statusSuffix}`, room.labelX, room.labelY);
             ctx.restore();
         }
 
-        function drawCharacter(x, y, radius, color, name, isDead, isPlayer, angle, showGun) {
+        function drawVisionCone() {
+            if (fogCanvas.width !== windowWidth || fogCanvas.height !== windowHeight) {
+                fogCanvas.width = windowWidth;
+                fogCanvas.height = windowHeight;
+            }
+
+            const vis = getActiveVisionConfig();
+
+            fogCtx.save();
+            fogCtx.globalCompositeOperation = 'source-over';
+            fogCtx.clearRect(0, 0, windowWidth, windowHeight);
+
+            fogCtx.fillStyle = vis.inLitRoom ? 'rgba(5, 7, 15, 0.65)' : 'rgba(5, 7, 15, 0.96)';
+            fogCtx.fillRect(0, 0, windowWidth, windowHeight);
+
+            if (!localPlayer.isDead && !localPlayer.inVent) {
+                const screenX = windowWidth / 2;
+                const screenY = windowHeight / 2;
+                const forwardScreenAngle = -Math.PI / 2;
+                const startAngle = forwardScreenAngle - vis.fov / 2;
+                const endAngle = forwardScreenAngle + vis.fov / 2;
+
+                fogCtx.globalCompositeOperation = 'destination-out';
+                fogCtx.fillStyle = '#000000';
+
+                fogCtx.beginPath();
+                fogCtx.moveTo(screenX, screenY);
+                fogCtx.arc(screenX, screenY, vis.distance, startAngle, endAngle, false);
+                fogCtx.closePath();
+                fogCtx.fill();
+
+                fogCtx.beginPath();
+                fogCtx.arc(screenX, screenY, vis.closeRangeRadius, 0, Math.PI * 2, false);
+                fogCtx.fill();
+
+                if (vis.inLitRoom) {
+                    const litRoom = roomsMap.find(r => isRoomCurrentlyLit(r) && isPointInPolygon(localPlayer.x, localPlayer.y, r.points));
+                    if (litRoom && litRoom.points.length >= 3) {
+                        const camRot = -Math.PI / 2 - localPlayer.angle;
+                        const cosC = Math.cos(camRot);
+                        const sinC = Math.sin(camRot);
+
+                        fogCtx.beginPath();
+                        litRoom.points.forEach((pt, idx) => {
+                            const dx = pt.x - localPlayer.x;
+                            const dy = pt.y - localPlayer.y;
+                            const sx = screenX + (dx * cosC - dy * sinC);
+                            const sy = screenY + (dx * sinC + dy * cosC);
+                            if (idx === 0) fogCtx.moveTo(sx, sy);
+                            else fogCtx.lineTo(sx, sy);
+                        });
+                        fogCtx.closePath();
+                        fogCtx.fill();
+                    }
+                }
+            }
+
+            fogCtx.restore();
+
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(fogCanvas, 0, 0);
+            ctx.restore();
+        }
+
+        function drawMinimap() {
+            const mw = minimapCanvas.width;
+            const mh = minimapCanvas.height;
+            const pad = 8;
+            const scaleX = (mw - pad * 2) / worldSize.width;
+            const scaleY = (mh - pad * 2) / worldSize.height;
+            const scale = Math.min(scaleX, scaleY);
+            const offsetX = (mw - worldSize.width * scale) / 2;
+            const offsetY = (mh - worldSize.height * scale) / 2;
+
+            minimapCtx.clearRect(0, 0, mw, mh);
+            minimapCtx.fillStyle = '#0b1120';
+            minimapCtx.fillRect(0, 0, mw, mh);
+
+            minimapCtx.save();
+            minimapCtx.translate(offsetX, offsetY);
+            minimapCtx.scale(scale, scale);
+
+            minimapCtx.strokeStyle = '#334155';
+            minimapCtx.lineWidth = 36;
+            minimapCtx.strokeRect(0, 0, worldSize.width, worldSize.height);
+
+            roomsMap.forEach(room => {
+                if (!room.points || room.points.length < 3) return;
+                const currentlyLit = isRoomCurrentlyLit(room);
+                minimapCtx.beginPath();
+                minimapCtx.moveTo(room.points[0].x, room.points[0].y);
+                for (let i = 1; i < room.points.length; i++) {
+                    minimapCtx.lineTo(room.points[i].x, room.points[i].y);
+                }
+                minimapCtx.closePath();
+                minimapCtx.fillStyle = currentlyLit ? 'rgba(250, 204, 21, 0.22)' : 'rgba(51, 65, 85, 0.55)';
+                minimapCtx.fill();
+                minimapCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+                minimapCtx.lineWidth = 22;
+                minimapCtx.stroke();
+            });
+
+            if (localPlayer.role !== 'impostor') {
+                myTasks.forEach(t => {
+                    if (t.completed) return;
+                    minimapCtx.fillStyle = '#f59e0b';
+                    minimapCtx.beginPath();
+                    minimapCtx.arc(t.x, t.y, 68, 0, Math.PI * 2);
+                    minimapCtx.fill();
+                });
+            }
+
+            if (canCarryAmmo()) {
+                droppedAmmo.forEach(a => {
+                    minimapCtx.fillStyle = '#fde047';
+                    minimapCtx.beginPath();
+                    minimapCtx.arc(a.x, a.y, 60, 0, Math.PI * 2);
+                    minimapCtx.fill();
+                });
+            }
+
+            if (!localPlayer.isDead) {
+                const lookLen = 280;
+                const spread = 0.42;
+                minimapCtx.fillStyle = 'rgba(56, 189, 248, 0.24)';
+                minimapCtx.beginPath();
+                minimapCtx.moveTo(localPlayer.x, localPlayer.y);
+                minimapCtx.lineTo(
+                    localPlayer.x + Math.cos(localPlayer.angle - spread) * lookLen,
+                    localPlayer.y + Math.sin(localPlayer.angle - spread) * lookLen
+                );
+                minimapCtx.lineTo(
+                    localPlayer.x + Math.cos(localPlayer.angle + spread) * lookLen,
+                    localPlayer.y + Math.sin(localPlayer.angle + spread) * lookLen
+                );
+                minimapCtx.closePath();
+                minimapCtx.fill();
+
+                minimapCtx.strokeStyle = '#38bdf8';
+                minimapCtx.lineWidth = 42;
+                minimapCtx.beginPath();
+                minimapCtx.moveTo(localPlayer.x, localPlayer.y);
+                minimapCtx.lineTo(
+                    localPlayer.x + Math.cos(localPlayer.angle) * (lookLen * 1.15),
+                    localPlayer.y + Math.sin(localPlayer.angle) * (lookLen * 1.15)
+                );
+                minimapCtx.stroke();
+            }
+
+            const playerDotColor = isCommsSabotageActive() ? COMMS_MASK_COLOR : (localPlayer.color || '#3b82f6');
+            minimapCtx.fillStyle = '#ffffff';
+            minimapCtx.beginPath();
+            minimapCtx.arc(localPlayer.x, localPlayer.y, 92, 0, Math.PI * 2);
+            minimapCtx.fill();
+
+            minimapCtx.fillStyle = playerDotColor;
+            minimapCtx.beginPath();
+            minimapCtx.arc(localPlayer.x, localPlayer.y, 68, 0, Math.PI * 2);
+            minimapCtx.fill();
+
+            minimapCtx.restore();
+
+            minimapCtx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+            minimapCtx.font = 'bold 10px Inter';
+            minimapCtx.textAlign = 'left';
+            minimapCtx.fillText('MINIMAPA', 10, 14);
+        }
+
+        function drawCharacter(x, y, radius, color, isDead, isPlayer, worldAngle, showGun) {
             if (isDead) {
                 ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(x, y, radius * 0.8, 0, Math.PI); ctx.fill();
                 return;
             }
             ctx.save();
             ctx.translate(x, y);
-            ctx.rotate(angle);
+            ctx.rotate(worldAngle);
 
             if (showGun) {
                 ctx.fillStyle = '#334155'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.5;
@@ -480,9 +1102,6 @@
             ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.ellipse(radius * 0.4, 0, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
             ctx.restore();
-
-            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px Inter'; ctx.textAlign = 'center';
-            ctx.shadowColor = 'black'; ctx.shadowBlur = 4; ctx.fillText(name, x, y - radius - 8); ctx.shadowBlur = 0;
         }
 
         function gameLoop() {
@@ -490,30 +1109,55 @@
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
             const me = remotePlayers[myId];
-            if (me) { localPlayer.x = me.x; localPlayer.y = me.y; localPlayer.isDead = me.isDead; localPlayer.inVent = me.inVent; }
+            if (me) {
+                localPlayer.x = me.x;
+                localPlayer.y = me.y;
+                localPlayer.isDead = me.isDead;
+                localPlayer.inVent = me.inVent;
+                localPlayer.ammo = me.ammo ?? 0;
+                localPlayer.innocentKills = me.innocentKills ?? 0;
+            }
 
             ctx.save();
-            ctx.translate(windowWidth / 2 - localPlayer.x, windowHeight / 2 - localPlayer.y);
+            const cx = windowWidth / 2;
+            const cy = windowHeight / 2;
+            ctx.translate(cx, cy);
+            ctx.rotate(-Math.PI / 2 - localPlayer.angle);
+            ctx.translate(-localPlayer.x, -localPlayer.y);
 
-            ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, 3200, 2400);
-            ctx.fillStyle = '#243146'; roomsMap.forEach(r => ctx.fillRect(r.x, r.y, r.w, r.h));
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, 0, worldSize.width, worldSize.height);
 
-            ctx.fillStyle = 'rgba(148, 163, 184, 0.35)'; ctx.font = '800 28px Inter'; ctx.textAlign = 'center';
-            roomsMap.forEach(r => ctx.fillText(r.name, r.x + r.w / 2, r.y + 52));
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+            ctx.lineWidth = 1;
+            for (let gx = 0; gx <= worldSize.width; gx += 160) {
+                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, worldSize.height); ctx.stroke();
+            }
+            for (let gy = 0; gy <= worldSize.height; gy += 160) {
+                ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(worldSize.width, gy); ctx.stroke();
+            }
+
+            roomsMap.forEach(drawPolygonRoom);
 
             ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 4;
             walls.forEach(w => { ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeRect(w.x, w.y, w.w, w.h); });
 
             props.forEach(p => {
                 ctx.save();
+                const centerX = p.x + p.w / 2;
+                const centerY = p.y + p.h / 2;
+                ctx.translate(centerX, centerY);
+                ctx.rotate(p.angle || 0);
+
                 ctx.fillStyle = p.type === 'table' ? '#78350f' : '#92400e';
                 ctx.strokeStyle = '#b45309'; ctx.lineWidth = 3;
-                ctx.fillRect(p.x, p.y, p.w, p.h); ctx.strokeRect(p.x, p.y, p.w, p.h);
+                ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                ctx.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h);
 
                 if (p.hp < p.maxHp) {
                     const barW = Math.min(p.w, 64);
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)'; ctx.fillRect(p.x + (p.w - barW) / 2, p.y - 10, barW, 6);
-                    ctx.fillStyle = '#f59e0b'; ctx.fillRect(p.x + (p.w - barW) / 2, p.y - 10, barW * (p.hp / p.maxHp), 6);
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)'; ctx.fillRect(-barW / 2, -p.h / 2 - 12, barW, 6);
+                    ctx.fillStyle = '#f59e0b'; ctx.fillRect(-barW / 2, -p.h / 2 - 12, barW * (p.hp / p.maxHp), 6);
                 }
                 ctx.restore();
             });
@@ -523,11 +1167,41 @@
                 ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3; ctx.stroke();
             });
 
-            tasks.forEach(t => {
-                ctx.fillStyle = t.completed ? '#10b981' : '#f59e0b'; ctx.beginPath(); ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2); ctx.fill();
-                ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
-                ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px Inter'; ctx.textAlign = 'center'; ctx.fillText('!', t.x, t.y + 4);
-            });
+            if (canCarryAmmo()) {
+                droppedAmmo.forEach(a => {
+                    ctx.save();
+                    ctx.fillStyle = '#facc15';
+                    ctx.strokeStyle = '#fef08a';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(a.x, a.y, a.radius || 14, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = 'bold 11px Inter';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('B', a.x, a.y + 4);
+                    ctx.restore();
+                });
+            }
+
+            if (localPlayer.role !== 'impostor') {
+                myTasks.forEach(t => {
+                    ctx.fillStyle = t.completed ? '#10b981' : '#f59e0b'; ctx.beginPath(); ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2); ctx.fill();
+                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+                    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px Inter'; ctx.textAlign = 'center'; ctx.fillText('!', t.x, t.y + 4);
+                });
+            }
+
+            if (sabotageState.activeType && sabotageState.repairPoint) {
+                const rp = sabotageState.repairPoint;
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 4; ctx.stroke();
+                ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px Inter'; ctx.textAlign = 'center';
+                ctx.fillText('REP (E)', rp.x, rp.y + 4);
+            }
 
             ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(emergencyButton.x, emergencyButton.y, emergencyButton.radius, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = '#f87171'; ctx.lineWidth = 5; ctx.stroke();
@@ -535,13 +1209,21 @@
             ctx.fillStyle = '#fde047';
             bullets.forEach(b => { ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill(); });
 
+            const commsActive = isCommsSabotageActive();
             Object.values(remotePlayers).forEach(p => {
-                if (p.inVent && p.id !== myId) return;
-                drawCharacter(p.x, p.y, p.radius || 22, p.color, p.name, p.isDead, p.id === myId, p.angle || 0, p.hasGunDrawn);
+                if (!isPlayerVisible(p)) return;
+                const drawColor = commsActive ? COMMS_MASK_COLOR : p.color;
+                const angleToDraw = p.id === myId ? localPlayer.angle : (p.angle || 0);
+                drawCharacter(
+                    p.x, p.y, p.radius || 22, drawColor,
+                    p.isDead, p.id === myId, angleToDraw, p.hasGunDrawn
+                );
             });
 
-            drawVisionCone();
             ctx.restore();
+
+            drawVisionCone();
+            drawMinimap();
 
             requestAnimationFrame(gameLoop);
         }
