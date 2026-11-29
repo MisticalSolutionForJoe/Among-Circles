@@ -316,7 +316,33 @@ function normalizeAngle(angle) {
     return a;
 }
 
+function worldToPropLocal(x, y, prop) {
+    const cx = prop.x + prop.w / 2;
+    const cy = prop.y + prop.h / 2;
+    const angle = prop.angle || 0;
+    const dx = x - cx;
+    const dy = y - cy;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return { x: dx * cos + dy * sin, y: -dx * sin + dy * cos };
+}
+
+function closestPointOnPropLocal(x, y, prop) {
+    const local = worldToPropLocal(x, y, prop);
+    return {
+        x: Math.max(-prop.w / 2, Math.min(local.x, prop.w / 2)),
+        y: Math.max(-prop.h / 2, Math.min(local.y, prop.h / 2))
+    };
+}
+
 function segmentIntersectsRect(x1, y1, x2, y2, r) {
+    if (r.angle) {
+        const a = worldToPropLocal(x1, y1, r);
+        const b = worldToPropLocal(x2, y2, r);
+        return segmentIntersectsRect(a.x, a.y, b.x, b.y, {
+            x: -r.w / 2, y: -r.h / 2, w: r.w, h: r.h
+        });
+    }
     let t0 = 0, t1 = 1;
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -396,11 +422,8 @@ function killPlayer(room, victim, killer = null) {
                 return;
             }
 
-            killer.isDead = true;
-            killer.hasGunDrawn = false;
-            killer.carriedPropId = null;
-            killer.isSprinting = false;
-            dropAmmoAt(room, killer.x, killer.y, killer.isBot);
+            // El detective conserva la vida tras su primer error; el segundo
+            // inocente eliminado provoca la derrota de toda la tripulación.
         }
     }
 
@@ -473,7 +496,7 @@ function pickRandomTasksForPlayer(count = TASKS_PER_CREWMATE) {
 }
 
 function getTaskProgressStats(room) {
-    const crewPlayers = Object.values(room.players).filter(p => p.role !== 'impostor');
+    const crewPlayers = Object.values(room.players).filter(p => !p.isBot && p.role !== 'impostor');
     let total = 0;
     let completed = 0;
     crewPlayers.forEach(p => {
@@ -498,10 +521,10 @@ function checkWallCollision(x, y, radius, propsList) {
     const hitWall = walls.some(w => x + radius > w.x && x - radius < w.x + w.w && y + radius > w.y && y - radius < w.y + w.h);
     if (hitWall) return true;
     return propsList.some(p => {
-        const closestX = Math.max(p.x, Math.min(x, p.x + p.w));
-        const closestY = Math.max(p.y, Math.min(y, p.y + p.h));
-        const dx = x - closestX;
-        const dy = y - closestY;
+        const closest = closestPointOnPropLocal(x, y, p);
+        const local = worldToPropLocal(x, y, p);
+        const dx = local.x - closest.x;
+        const dy = local.y - closest.y;
         return (dx * dx + dy * dy) < (radius * radius);
     });
 }
@@ -787,6 +810,48 @@ function updateBotBehavior(bot, room, now, dt) {
     }
 }
 
+function startMeeting(room, reason = 'Reunión convocada') {
+    if (!room || room.meetingActive || room.gameOver) return;
+
+    room.meetingActive = true;
+    room.votes = {};
+    const alivePlayers = Object.values(room.players).filter(p => !p.isDead);
+    const centerX = emergencyButton.x;
+    const centerY = emergencyButton.y;
+    const radius = 175;
+
+    alivePlayers.forEach((p, index) => {
+        const angle = (Math.PI * 2 * index) / Math.max(1, alivePlayers.length) - Math.PI / 2;
+        p.x = centerX + Math.cos(angle) * radius;
+        p.y = centerY + Math.sin(angle) * radius;
+        p.moveDx = 0;
+        p.moveDy = 0;
+        p.wantsSprint = false;
+        p.isSprinting = false;
+        p.inVent = false;
+        p.carriedPropId = null;
+        p.hasGunDrawn = false;
+        if (p.isBot) {
+            p.targetX = p.x;
+            p.targetY = p.y;
+            p.targetIsTask = false;
+            p.followingPlayerId = null;
+        }
+    });
+
+    // Solo los jugadores reales votan; los NPC siguen siendo candidatos a expulsión.
+
+    io.to(room.code).emit('emergencyMeeting', {
+        reason,
+        candidates: alivePlayers.map(p => ({
+            id: p.id,
+            color: p.color,
+            name: p.name || (p.isBot ? 'NPC' : 'Jugador'),
+            isBot: Boolean(p.isBot)
+        }))
+    });
+}
+
 function checkWinCondition(room) {
     if (!room || !room.started || room.gameOver) return;
 
@@ -832,6 +897,7 @@ function resetRoomToLobby(room) {
     room.bullets = [];
     room.droppedAmmo = [];
     room.votes = {};
+    room.meetingActive = false;
     room.sabotage = createDefaultSabotage();
     room.props = initialPropsTemplate.map(p => ({ ...p }));
 
@@ -954,9 +1020,15 @@ io.on('connection', (socket) => {
 
         const botId = `bot_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
         const botNames = [
-            'Rojo', 'Verde', 'Amarillo', 'Morado', 'Naranja', 'Rosa', 'Cian',
-            'Lima', 'Coral', 'Turquesa', 'Violeta', 'Dorado', 'Plata', 'Índigo', 'Esmeralda'
+            'mayoneseitor', 'antiperonidas', 'franputo', 'nesquick', 'moñovioladito',
+            'polnitorico', 'elsacatanga', 'enzo', 'papoi', 'prepuciolover', 'julgay',
+            'gilletepromax', 'chatshipiti', 'el pepe', 'grantef auto', 'dragon bolseta', 'riber'
         ];
+        const usedBotNames = new Set(Object.values(room.players).filter(p => p.isBot).map(p => p.name));
+        const availableBotNames = botNames.filter(name => !usedBotNames.has(name));
+        const botName = availableBotNames.length
+            ? availableBotNames[Math.floor(Math.random() * availableBotNames.length)]
+            : botNames[Math.floor(Math.random() * botNames.length)];
         const botColors = [
             '#ef4444', '#10b981', '#f59e0b', '#a855f7', '#f97316', '#ec4899', '#06b6d4',
             '#84cc16', '#fb7185', '#14b8a6', '#8b5cf6', '#eab308', '#94a3b8', '#6366f1', '#059669'
@@ -966,7 +1038,7 @@ io.on('connection', (socket) => {
 
         room.players[botId] = {
             id: botId,
-            name: botNames[room.botCount % botNames.length],
+            name: botName,
             color: botColors[room.botCount % botColors.length],
             x: spawn.x, y: spawn.y, radius: 22, speed: BASE_PLAYER_SPEED,
             targetX: target.x, targetY: target.y, role: 'crewmate', isDead: false, inVent: false,
@@ -1003,6 +1075,7 @@ io.on('connection', (socket) => {
         room.bullets = [];
         room.droppedAmmo = [];
         room.votes = {};
+        room.meetingActive = false;
         room.sabotage = createDefaultSabotage();
         room.props = initialPropsTemplate.map(p => ({ ...p }));
 
@@ -1066,7 +1139,7 @@ io.on('connection', (socket) => {
         }
 
         playerList.forEach(p => {
-            p.tasks = p.role === 'impostor' ? [] : pickRandomTasksForPlayer(TASKS_PER_CREWMATE);
+            p.tasks = (p.isBot || p.role === 'impostor') ? [] : pickRandomTasksForPlayer(TASKS_PER_CREWMATE);
         });
 
         const stats = getTaskProgressStats(room);
@@ -1101,7 +1174,7 @@ io.on('connection', (socket) => {
         if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
 
         const p = room.players[socket.id];
-        if (p.isDead || p.inVent) {
+        if (room.meetingActive || p.inVent) {
             p.moveDx = 0;
             p.moveDy = 0;
             p.wantsSprint = false;
@@ -1111,7 +1184,14 @@ io.on('connection', (socket) => {
         if (data.angle !== undefined) p.angle = data.angle;
         if (data.dx !== undefined) p.moveDx = Number(data.dx) || 0;
         if (data.dy !== undefined) p.moveDy = Number(data.dy) || 0;
-        if (data.sprinting !== undefined) p.wantsSprint = Boolean(data.sprinting);
+        if (data.sprinting !== undefined) p.wantsSprint = Boolean(data.sprinting) && !p.isDead;
+
+        // Los espectros solo pueden enviar movimiento y orientación.
+        if (p.isDead) {
+            p.hasGunDrawn = false;
+            p.carriedPropId = null;
+            return;
+        }
 
         if (data.gunDrawn !== undefined && canCarryAmmo(p.role)) {
             p.hasGunDrawn = Boolean(data.gunDrawn);
@@ -1120,7 +1200,7 @@ io.on('connection', (socket) => {
 
     socket.on('triggerSabotage', () => {
         const room = rooms[currentRoom];
-        if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
+        if (!room || !room.started || room.gameOver || room.meetingActive || !room.players[socket.id]) return;
         const p = room.players[socket.id];
         if (p.role !== 'impostor' || p.isDead) return;
 
@@ -1157,7 +1237,7 @@ io.on('connection', (socket) => {
 
     socket.on('shoot', () => {
         const room = rooms[currentRoom];
-        if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
+        if (!room || !room.started || room.gameOver || room.meetingActive || !room.players[socket.id]) return;
         const p = room.players[socket.id];
 
         if (p.isDead || p.inVent || !canCarryAmmo(p.role)) return;
@@ -1165,6 +1245,10 @@ io.on('connection', (socket) => {
         const now = Date.now();
 
         if (p.role === 'impostor' && (!p.hasGunDrawn || (p.ammo || 0) <= 0)) {
+            if (now < (p.meleeBlockedUntil || 0)) {
+                socket.emit('notification', `No puedes apuñalar todavía. Espera ${Math.ceil((p.meleeBlockedUntil - now) / 1000)} segundos.`);
+                return;
+            }
             if (now - (p.lastMeleeTime || 0) < MELEE_COOLDOWN_MS) return;
 
             let closestVictim = null;
@@ -1218,7 +1302,7 @@ io.on('connection', (socket) => {
 
     socket.on('toggleVent', () => {
         const room = rooms[currentRoom];
-        if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
+        if (!room || !room.started || room.gameOver || room.meetingActive || !room.players[socket.id]) return;
         const p = room.players[socket.id];
         if (p.role !== 'impostor' || p.isDead) return;
 
@@ -1244,9 +1328,9 @@ io.on('connection', (socket) => {
 
     socket.on('completeTask', (taskId) => {
         const room = rooms[currentRoom];
-        if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
+        if (!room || !room.started || room.gameOver || room.meetingActive || !room.players[socket.id]) return;
         const p = room.players[socket.id];
-        if (p.isDead || p.role === 'impostor') return;
+        if (p.role === 'impostor') return;
 
         const task = (p.tasks || []).find(t => t.id === taskId && !t.completed);
         if (!task) return;
@@ -1261,14 +1345,51 @@ io.on('connection', (socket) => {
         checkWinCondition(room);
     });
 
+    socket.on('rotateCarriedProp', () => {
+        const room = rooms[currentRoom];
+        if (!room || !room.started || room.gameOver || room.meetingActive || !room.players[socket.id]) return;
+        const p = room.players[socket.id];
+        if (p.isDead || p.inVent || !p.carriedPropId) return;
+        const carried = room.props.find(pr => pr.id === p.carriedPropId);
+        if (!carried) {
+            p.carriedPropId = null;
+            return;
+        }
+        // Giro de 15 grados por pulsación; la hitbox utiliza el mismo ángulo.
+        carried.angle = normalizeAngle((carried.angle || 0) + Math.PI / 12);
+    });
+
     socket.on('actionPress', () => {
         const room = rooms[currentRoom];
-        if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
+        if (!room || !room.started || room.gameOver || room.meetingActive || !room.players[socket.id]) return;
         const p = room.players[socket.id];
-        if (p.isDead || p.inVent) return;
+        if (p.inVent) return;
+
+        // Los espectros solo pueden abrir una de sus tareas pendientes.
+        if (p.isDead) {
+            if (p.role !== 'impostor') {
+                const ghostTask = (p.tasks || []).find(t => !t.completed && Math.hypot(p.x - t.x, p.y - t.y) < t.radius + p.radius + 30);
+                if (ghostTask) socket.emit('openTask', ghostTask);
+            }
+            return;
+        }
+
+        // Reportar un cadáver cercano con la misma tecla/botón de acción (E).
+        const nearbyBody = Object.values(room.players).find(other =>
+            other.isDead &&
+            Math.hypot(p.x - other.x, p.y - other.y) <= p.radius + (other.radius || 22) + 42
+        );
+        if (nearbyBody) {
+            startMeeting(room, 'Cadáver reportado');
+            return;
+        }
 
         if (p.role === 'impostor') {
             const now = Date.now();
+            if (now < (p.meleeBlockedUntil || 0)) {
+                socket.emit('notification', `No puedes apuñalar todavía. Espera ${Math.ceil((p.meleeBlockedUntil - now) / 1000)} segundos.`);
+                return;
+            }
             if (now - (p.lastMeleeTime || 0) >= MELEE_COOLDOWN_MS) {
                 let nearVictim = null;
                 let bestD = MELEE_KILL_RANGE;
@@ -1316,6 +1437,13 @@ io.on('connection', (socket) => {
         }
 
         if (p.carriedPropId) {
+            const carried = room.props.find(pr => pr.id === p.carriedPropId);
+            if (carried) {
+                // Fija la posición y orientación definitivas antes de liberar el objeto.
+                const holdDist = p.radius + Math.max(carried.w, carried.h) * 0.55 + 8;
+                carried.x = p.x + Math.cos(p.angle) * holdDist - carried.w / 2;
+                carried.y = p.y + Math.sin(p.angle) * holdDist - carried.h / 2;
+            }
             p.carriedPropId = null;
             socket.emit('notification', 'Soltaste el obstáculo.');
             return;
@@ -1324,9 +1452,10 @@ io.on('connection', (socket) => {
         let nearestProp = null;
         let minDist = 68;
         room.props.forEach(pr => {
-            const closestX = Math.max(pr.x, Math.min(p.x, pr.x + pr.w));
-            const closestY = Math.max(pr.y, Math.min(p.y, pr.y + pr.h));
-            const d = Math.hypot(p.x - closestX, p.y - closestY);
+            const local = worldToPropLocal(p.x, p.y, pr);
+            const closestX = Math.max(-pr.w / 2, Math.min(local.x, pr.w / 2));
+            const closestY = Math.max(-pr.h / 2, Math.min(local.y, pr.h / 2));
+            const d = Math.hypot(local.x - closestX, local.y - closestY);
             if (d < minDist) { minDist = d; nearestProp = pr; }
         });
 
@@ -1348,11 +1477,7 @@ io.on('connection', (socket) => {
         }
 
         if (Math.hypot(p.x - emergencyButton.x, p.y - emergencyButton.y) < emergencyButton.radius + p.radius + 24) {
-            room.votes = {};
-            const aliveList = Object.values(room.players).filter(pl => !pl.isDead);
-            io.to(room.code).emit('emergencyMeeting', {
-                candidates: aliveList.map(pl => ({ id: pl.id, color: pl.color }))
-            });
+            startMeeting(room, 'Reunión de emergencia');
             return;
         }
 
@@ -1368,12 +1493,15 @@ io.on('connection', (socket) => {
         const room = rooms[currentRoom];
         if (!room || !room.started || room.gameOver || !room.players[socket.id]) return;
         const voter = room.players[socket.id];
-        if (voter.isDead) return;
+        if (voter.isDead || voter.isBot || !room.meetingActive || room.votes[socket.id] !== undefined) return;
 
-        room.votes[socket.id] = targetId || 'skip';
-        const aliveHumans = Object.values(room.players).filter(pl => !pl.isDead && !pl.isBot);
+        const selectedTarget = targetId || 'skip';
+        if (selectedTarget !== 'skip' && (!room.players[selectedTarget] || room.players[selectedTarget].isDead)) return;
+        room.votes[socket.id] = selectedTarget;
+        // La votación termina cuando todos los jugadores reales vivos ya votaron.
+        const aliveHumanVoters = Object.values(room.players).filter(pl => !pl.isBot && !pl.isDead);
 
-        if (Object.keys(room.votes).length >= aliveHumans.length) {
+        if (Object.keys(room.votes).length >= aliveHumanVoters.length) {
             const counts = {};
             Object.values(room.votes).forEach(v => {
                 counts[v] = (counts[v] || 0) + 1;
@@ -1400,10 +1528,21 @@ io.on('connection', (socket) => {
                 ejected.hasGunDrawn = false;
                 ejected.carriedPropId = null;
                 dropAmmoAt(room, ejected.x, ejected.y, ejected.isBot);
-                message = '¡Un jugador fue eliminado por votación!';
+                message = `¡${ejected.name || 'Un jugador'} fue expulsado por votación!`;
             }
 
             room.votes = {};
+            room.meetingActive = false;
+            const meetingEndTime = Date.now();
+            Object.values(room.players).forEach(pl => {
+                if (!pl.isDead && pl.role === 'impostor') {
+                    pl.meleeBlockedUntil = meetingEndTime + 5000;
+                }
+                pl.moveDx = 0;
+                pl.moveDy = 0;
+                pl.wantsSprint = false;
+                if (pl.isBot) pl.pauseUntil = Date.now() + 800;
+            });
             io.to(room.code).emit('meetingEnded', { message });
             checkWinCondition(room);
         }
@@ -1454,20 +1593,27 @@ setInterval(() => {
         }
 
         Object.values(room.players).forEach(p => {
+            if (room.meetingActive) {
+                p.moveDx = 0; p.moveDy = 0; p.wantsSprint = false; p.isSprinting = false;
+                return;
+            }
             if (p.isBot) {
                 updateBotBehavior(p, room, now, DT);
                 return;
             }
 
-            if (p.isDead || p.inVent) {
+            if (p.inVent) {
                 p.isSprinting = false;
-                p.stamina = Math.min(100, (p.stamina ?? 100) + STAMINA_REGEN_PER_SEC * DT);
                 return;
+            }
+            if (p.isDead) {
+                p.isSprinting = false;
+                p.wantsSprint = false;
             }
 
             const mag = Math.hypot(p.moveDx || 0, p.moveDy || 0);
             const isMoving = mag > 0.01;
-            const canSprint = Boolean(p.wantsSprint) && isMoving && !p.carriedPropId && (p.stamina ?? 100) > 0;
+            const canSprint = !p.isDead && Boolean(p.wantsSprint) && isMoving && !p.carriedPropId && (p.stamina ?? 100) > 0;
 
             if (canSprint) {
                 p.isSprinting = true;
@@ -1493,7 +1639,6 @@ setInterval(() => {
                         const holdDist = p.radius + Math.max(carried.w, carried.h) * 0.55 + 8;
                         carried.x = p.x + Math.cos(p.angle) * holdDist - carried.w / 2;
                         carried.y = p.y + Math.sin(p.angle) * holdDist - carried.h / 2;
-                        carried.angle = normalizeAngle((carried.angle || 0) + currentSpeed * 0.035);
                     }
                 }
             } else if (p.carriedPropId) {
@@ -1502,7 +1647,6 @@ setInterval(() => {
                     const holdDist = p.radius + Math.max(carried.w, carried.h) * 0.55 + 8;
                     carried.x = p.x + Math.cos(p.angle) * holdDist - carried.w / 2;
                     carried.y = p.y + Math.sin(p.angle) * holdDist - carried.h / 2;
-                    carried.angle = normalizeAngle((carried.angle || 0) + normalizeAngle(p.angle - (carried.angle || 0)) * Math.min(1, DT * 6));
                 }
             }
         });

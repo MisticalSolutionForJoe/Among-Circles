@@ -481,7 +481,10 @@
         function isPlayerVisible(target) {
             if (!target || target.id === myId) return true;
             if (target.inVent) return false;
-            if (localPlayer.isDead || localPlayer.inVent) return false;
+            // Los vivos no ven espectros; los espectros pueden ver a todos.
+            if (target.isDead && !localPlayer.isDead) return false;
+            if (localPlayer.isDead) return true;
+            if (localPlayer.inVent) return false;
 
             const vis = getActiveVisionConfig();
             const dx = target.x - localPlayer.x;
@@ -679,6 +682,8 @@
             if (state.sabotage) updateSabotageUI(state.sabotage);
             const me = remotePlayers[myId];
             if (me) {
+                localPlayer.x = me.x;
+                localPlayer.y = me.y;
                 localPlayer.isDead = me.isDead;
                 localPlayer.inVent = me.inVent;
                 localPlayer.hasGunDrawn = me.hasGunDrawn;
@@ -738,7 +743,7 @@
 
         document.getElementById('close-task-btn').addEventListener('click', closeTaskModal);
 
-        socket.on('emergencyMeeting', ({ candidates }) => {
+        socket.on('emergencyMeeting', ({ candidates, reason }) => {
             if (gameOverActive) return;
             clearTaskTimer();
             meetingActive = true;
@@ -747,16 +752,17 @@
             const commsActive = isCommsSabotageActive();
             document.getElementById('meeting-caller-text').innerText = commsActive
                 ? '¡Comunicaciones caídas! Todos los colores se ven iguales:'
-                : 'Reunión convocada. Vota por un color sospechoso:';
+                : `${reason || 'Reunión convocada'}. Vota por un color sospechoso:`;
             const votersList = document.getElementById('voters-list');
             votersList.innerHTML = '';
 
             candidates.forEach(c => {
                 const shownColor = commsActive ? COMMS_MASK_COLOR : c.color;
-                const selfTag = c.id === myId ? '(Tú)' : '';
+                const selfTag = c.id === myId ? ' (Tú)' : '';
                 const card = document.createElement('div');
                 card.className = 'bg-slate-800 border border-slate-700 p-3 rounded-xl flex items-center justify-between cursor-pointer hover:border-red-500 transition-all';
-                card.innerHTML = `<div class="flex items-center space-x-3"><div class="w-8 h-8 rounded-full border-2 border-white/20" style="background-color: ${shownColor}"></div><span class="font-bold text-sm text-slate-300">${selfTag}</span></div><span class="text-xs bg-slate-700 px-2 py-1 rounded text-slate-300">Votar</span>`;
+                card.innerHTML = `<div class="flex items-center space-x-3"><div class="w-8 h-8 rounded-full border-2 border-white/20" style="background-color: ${shownColor}"></div><span class="font-bold text-sm text-slate-300"></span></div><span class="text-xs bg-slate-700 px-2 py-1 rounded text-slate-300">Votar</span>`;
+                card.querySelector('span').textContent = `${c.name || 'Jugador'}${selfTag}`;
                 card.addEventListener('click', () => {
                     if (localPlayer.isDead) return;
                     socket.emit('castVote', { targetId: c.id });
@@ -824,7 +830,7 @@
         });
 
         window.addEventListener('mousemove', e => {
-            if (!inActiveMatch || localPlayer.isDead || localPlayer.inVent || isModalOpen()) return;
+            if (!inActiveMatch || localPlayer.inVent || isModalOpen()) return;
             const deltaX = typeof e.movementX === 'number' ? e.movementX : 0;
             if (deltaX !== 0) {
                 localPlayer.angle = normalizeAngleDiff(localPlayer.angle + deltaX * 0.0045, 0);
@@ -836,6 +842,11 @@
             const k = e.key.toLowerCase();
             keys[k] = true;
             if (isModalOpen()) return;
+            if (k === 'r' && !e.repeat) {
+                if (inActiveMatch) e.preventDefault();
+                socket.emit('rotateCarriedProp');
+                return;
+            }
             if (k === 'e') socket.emit('actionPress');
             if (k === 'f') toggleGun();
             if (k === 'q') socket.emit('shoot');
@@ -857,7 +868,7 @@
         document.getElementById('btn-vent').addEventListener('click', () => { if (!isModalOpen()) socket.emit('toggleVent'); });
 
         function updateMovement() {
-            if (!inActiveMatch || localPlayer.isDead || localPlayer.inVent || isModalOpen()) return;
+            if (!inActiveMatch || localPlayer.inVent || isModalOpen()) return;
 
             const screenX = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
             const screenY = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
@@ -927,7 +938,13 @@
             fogCtx.fillStyle = vis.inLitRoom ? 'rgba(5, 7, 15, 0.65)' : 'rgba(5, 7, 15, 0.96)';
             fogCtx.fillRect(0, 0, windowWidth, windowHeight);
 
-            if (!localPlayer.isDead && !localPlayer.inVent) {
+            if (localPlayer.isDead) {
+                fogCtx.clearRect(0, 0, windowWidth, windowHeight);
+                fogCtx.restore();
+                return;
+            }
+
+            if (!localPlayer.inVent) {
                 const screenX = windowWidth / 2;
                 const screenY = windowHeight / 2;
                 const forwardScreenAngle = -Math.PI / 2;
@@ -1081,9 +1098,57 @@
             minimapCtx.fillText('MINIMAPA', 10, 14);
         }
 
+        function drawLaserSight() {
+            // El láser se dibuja únicamente en el cliente que lleva la pistola desenfundada.
+            if (!canCarryAmmo() || localPlayer.isDead || localPlayer.inVent ||
+                !localPlayer.hasGunDrawn || (localPlayer.ammo ?? 0) <= 0) return;
+
+            const angle = localPlayer.angle;
+            const startDistance = (localPlayer.radius || 22) * 0.55 + 19;
+            const startX = localPlayer.x + Math.cos(angle) * startDistance;
+            const startY = localPlayer.y + Math.sin(angle) * startDistance;
+            const maxDistance = 1400;
+            let endDistance = maxDistance;
+
+            // Acorta el rayo al primer obstáculo para que coincida con la línea de tiro.
+            for (let d = 8; d <= maxDistance; d += 8) {
+                const x = startX + Math.cos(angle) * d;
+                const y = startY + Math.sin(angle) * d;
+                const hitWall = walls.some(w => segmentIntersectsRect(startX, startY, x, y, w));
+                const hitProp = props.some(prop => segmentIntersectsRect(startX, startY, x, y, prop));
+                if (hitWall || hitProp) {
+                    endDistance = d;
+                    break;
+                }
+            }
+
+            const endX = startX + Math.cos(angle) * endDistance;
+            const endY = startY + Math.sin(angle) * endDistance;
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = 'rgba(248, 60, 60, 0.22)';
+            ctx.lineWidth = 7;
+            ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(endX, endY); ctx.stroke();
+            ctx.strokeStyle = 'rgba(255, 70, 70, 0.95)';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(endX, endY); ctx.stroke();
+            ctx.fillStyle = '#ff4d4d';
+            ctx.beginPath(); ctx.arc(endX, endY, 3, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+
         function drawCharacter(x, y, radius, color, isDead, isPlayer, worldAngle, showGun) {
             if (isDead) {
-                ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(x, y, radius * 0.8, 0, Math.PI); ctx.fill();
+                ctx.save();
+                ctx.globalAlpha = 0.32;
+                ctx.fillStyle = color;
+                ctx.strokeStyle = '#c4b5fd';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(x, y, radius * 0.82, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
                 return;
             }
             ctx.save();
@@ -1208,6 +1273,8 @@
 
             ctx.fillStyle = '#fde047';
             bullets.forEach(b => { ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill(); });
+
+            drawLaserSight();
 
             const commsActive = isCommsSabotageActive();
             Object.values(remotePlayers).forEach(p => {
