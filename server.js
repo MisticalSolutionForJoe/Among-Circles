@@ -538,6 +538,30 @@ function findSafeSpawn(propsList, clearanceRadius = 34) {
     return { x: 2300, y: 1500 };
 }
 
+function findCenterSpawn(propsList, occupied = [], radius = 22) {
+    const centerX = mapSize.width / 2;
+    const centerY = mapSize.height / 2;
+    const spacing = radius * 2 + 8;
+
+    // Buscar posiciones en anillos alrededor del centro para que todos aparezcan juntos,
+    // sin quedar dentro de obstáculos ni superpuestos entre sí.
+    for (let ring = 0; ring <= 12; ring++) {
+        const steps = ring === 0 ? 1 : ring * 8;
+        for (let i = 0; i < steps; i++) {
+            const angle = ring === 0 ? 0 : (Math.PI * 2 * i) / steps;
+            const x = centerX + Math.cos(angle) * ring * spacing;
+            const y = centerY + Math.sin(angle) * ring * spacing;
+            if (checkWallCollision(x, y, radius + 2, propsList)) continue;
+            const overlapsPlayer = occupied.some(other =>
+                Math.hypot(other.x - x, other.y - y) < radius + (other.radius || radius) + 6
+            );
+            if (!overlapsPlayer) return { x, y };
+        }
+    }
+    // Fallback muy cercano al centro, conservando la seguridad frente a paredes/props.
+    return findSafeSpawn(propsList, radius + 2);
+}
+
 function pickBotNextRoamTarget(bot, propsList) {
     if (Math.random() < BOT_TASK_VISIT_CHANCE && tasksPoolTemplate.length > 0) {
         const task = tasksPoolTemplate[Math.floor(Math.random() * tasksPoolTemplate.length)];
@@ -1080,6 +1104,7 @@ io.on('connection', (socket) => {
         room.props = initialPropsTemplate.map(p => ({ ...p }));
 
         const playerList = Object.values(room.players);
+        const occupiedSpawns = [];
         playerList.forEach(p => {
             p.role = 'crewmate';
             p.isDead = false;
@@ -1087,7 +1112,12 @@ io.on('connection', (socket) => {
             p.hasGunDrawn = false;
             p.ammo = 0;
             p.innocentKills = 0;
+            p.meleeBlockedUntil = 0;
             p.carriedPropId = null;
+            const spawn = findCenterSpawn(room.props, occupiedSpawns, p.radius || 22);
+            p.x = spawn.x;
+            p.y = spawn.y;
+            occupiedSpawns.push({ x: p.x, y: p.y, radius: p.radius || 22 });
             p.stamina = 100;
             p.isSprinting = false;
             p.moveDx = 0;
@@ -1111,31 +1141,33 @@ io.on('connection', (socket) => {
             p.snapTargetAngle = 0;
             p.speed = BASE_PLAYER_SPEED;
             if (p.isBot) {
-                const sp = findSafeSpawn(room.props, 34);
                 const tg = findSafeSpawn(room.props, 34);
-                p.x = sp.x;
-                p.y = sp.y;
                 p.targetX = tg.x;
                 p.targetY = tg.y;
+                p.meleeBlockedUntil = 0;
             }
         });
 
-        const { impostorCount: numImpostors, detectiveCount: numDetectives } = getLobbyPayload(room);
-
-        const indices = playerList.map((_, idx) => idx).sort(() => Math.random() - 0.5);
+        const { impostorCount: configuredImpostors, detectiveCount: configuredDetectives } = getLobbyPayload(room);
+        const humanPlayers = playerList.filter(p => !p.isBot);
+        const indices = humanPlayers.map((_, idx) => idx).sort(() => Math.random() - 0.5);
+        const numImpostors = Math.min(configuredImpostors, Math.max(0, humanPlayers.length - 1));
         const impostorIndices = new Set(indices.slice(0, numImpostors));
         impostorIndices.forEach(idx => {
-            playerList[idx].role = 'impostor';
-            playerList[idx].ammo = INITIAL_AMMO;
+            const player = humanPlayers[idx];
+            player.role = 'impostor';
+            player.ammo = INITIAL_AMMO;
+            player.meleeBlockedUntil = Date.now() + 3000;
         });
 
         const innocentIndices = indices.filter(idx => !impostorIndices.has(idx));
-        const actualDetectives = Math.min(numDetectives, Math.max(0, innocentIndices.length - 1));
+        const actualDetectives = Math.min(configuredDetectives, Math.max(0, innocentIndices.length - 1));
         for (let i = 0; i < actualDetectives; i++) {
             const detIdx = innocentIndices[i];
-            playerList[detIdx].role = 'detective';
-            playerList[detIdx].ammo = INITIAL_AMMO;
-            playerList[detIdx].speed = BASE_PLAYER_SPEED;
+            const player = humanPlayers[detIdx];
+            player.role = 'detective';
+            player.ammo = INITIAL_AMMO;
+            player.speed = BASE_PLAYER_SPEED;
         }
 
         playerList.forEach(p => {
@@ -1536,7 +1568,7 @@ io.on('connection', (socket) => {
             const meetingEndTime = Date.now();
             Object.values(room.players).forEach(pl => {
                 if (!pl.isDead && pl.role === 'impostor') {
-                    pl.meleeBlockedUntil = meetingEndTime + 5000;
+                    pl.meleeBlockedUntil = meetingEndTime + 3000;
                 }
                 pl.moveDx = 0;
                 pl.moveDy = 0;
