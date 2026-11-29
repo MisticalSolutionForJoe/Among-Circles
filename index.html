@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Among Circles - Online</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body { touch-action: none; user-select: none; -webkit-user-select: none; background-color: #0f172a; font-family: 'Inter', sans-serif; overflow: hidden; }
+        canvas { display: block; image-rendering: pixelated; }
+        .glow-button { transition: all 0.2s ease; box-shadow: 0 0 15px rgba(59, 130, 246, 0.4); }
+        .glow-button:hover { box-shadow: 0 0 25px rgba(59, 130, 246, 0.7); transform: translateY(-2px); }
+        .glow-red { box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); }
+    </style>
+</head>
+<body class="w-screen h-screen flex items-center justify-center text-white relative">
+
+    <div id="setup-screen" class="z-50 fixed inset-0 bg-slate-950 overflow-y-auto flex items-center justify-center p-4 sm:p-6">
+        <div class="max-w-xl w-full my-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur-md">
+            <h1 class="text-3xl font-extrabold text-center mb-2 tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">AMONG CIRCLES ONLINE</h1>
+            <p class="text-slate-400 text-xs sm:text-sm text-center mb-6">Crea o únete a una sala en línea</p>
+
+            <div id="room-selection-panel" class="space-y-4 mb-6 p-4 bg-slate-950/60 rounded-xl border border-slate-800">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs uppercase font-semibold text-slate-400 mb-1">Tu Nombre</label>
+                        <input type="text" id="player-name-input" maxlength="12" value="Jugador" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-blue-500 font-medium text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs uppercase font-semibold text-slate-400 mb-1">Color del Círculo</label>
+                        <div class="flex items-center space-x-2">
+                            <input type="color" id="player-color-input" value="#3b82f6" class="w-10 h-9 bg-transparent cursor-pointer rounded border border-slate-700">
+                            <div class="flex gap-1.5 flex-wrap">
+                                <button type="button" class="preset-color w-6 h-6 rounded-full bg-red-500" data-color="#ef4444"></button>
+                                <button type="button" class="preset-color w-6 h-6 rounded-full bg-blue-500" data-color="#3b82f6"></button>
+                                <button type="button" class="preset-color w-6 h-6 rounded-full bg-emerald-500" data-color="#10b981"></button>
+                                <button type="button" class="preset-color w-6 h-6 rounded-full bg-amber-500" data-color="#f59e0b"></button>
+                                <button type="button" class="preset-color w-6 h-6 rounded-full bg-purple-500" data-color="#a855f7"></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                    <button type="button" id="create-room-btn" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold text-sm tracking-wider uppercase transition-all">
+                        Crear Nueva Sala
+                    </button>
+                    <div class="flex-1 flex gap-2">
+                        <input type="text" id="room-code-input" placeholder="CÓDIGO" maxlength="5" class="w-28 uppercase bg-slate-800 border border-slate-700 rounded-xl px-3 text-center font-mono font-bold text-sm focus:outline-none focus:border-blue-500">
+                        <button type="button" id="join-room-btn" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 rounded-xl font-bold text-sm tracking-wider uppercase transition-all">
+                            Unirse
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="lobby-panel" class="hidden space-y-4">
+                <div class="flex justify-between items-center bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+                    <div>
+                        <span class="text-xs text-slate-400 block uppercase font-semibold">Código de la Sala</span>
+                        <span id="display-room-code" class="text-2xl font-black text-amber-400 font-mono tracking-widest">---</span>
+                    </div>
+                    <div class="text-right">
+                        <span id="player-count-badge" class="text-xs bg-slate-700 px-3 py-1 rounded-full text-slate-200 font-bold">1 / 10 Jugadores</span>
+                    </div>
+                </div>
+
+                <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800 min-h-[140px] max-h-[180px] overflow-y-auto">
+                    <span class="text-xs font-semibold text-slate-400 block mb-2 uppercase">Integrantes en Sala</span>
+                    <div id="lobby-player-list" class="space-y-1.5"></div>
+                </div>
+
+                <div id="host-controls" class="space-y-2 p-3 bg-slate-800/40 rounded-xl border border-slate-700/60">
+                    <span class="text-xs font-semibold text-slate-400 block uppercase">Administración de Bots</span>
+                    <div class="flex gap-2">
+                        <button type="button" id="add-bot-btn" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-lg text-xs font-bold transition-all">+ Agregar Bot</button>
+                        <button type="button" id="remove-bot-btn" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-lg text-xs font-bold transition-all text-red-400">- Remover Bot</button>
+                    </div>
+                </div>
+
+                <button type="button" id="start-game-btn" class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 rounded-xl font-bold text-white glow-button uppercase tracking-wider cursor-pointer">
+                    Iniciar Partida
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas" class="w-full h-full"></canvas>
+
+    <div id="hud-overlay" class="hidden absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-40">
+        <div class="flex justify-between items-start w-full">
+            <div class="bg-slate-900/80 backdrop-blur border border-slate-700/50 p-3 rounded-2xl pointer-events-auto max-w-xs w-full shadow-lg">
+                <div class="flex justify-between items-center mb-1 text-xs font-semibold">
+                    <span class="text-slate-300">Progreso Total Tareas</span>
+                    <span id="task-count-text" class="text-emerald-400">0%</span>
+                </div>
+                <div class="w-full bg-slate-800 h-3 rounded-full overflow-hidden border border-slate-700">
+                    <div id="task-bar" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full w-0 transition-all duration-300"></div>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-end space-y-2">
+                <div id="role-banner" class="bg-slate-900/90 border border-slate-700 px-6 py-2 rounded-2xl font-black uppercase text-sm tracking-widest shadow-xl">TRIPULANTE</div>
+                <div id="gun-status-badge" class="hidden bg-slate-900/90 border border-slate-700 px-4 py-1 rounded-xl text-xs font-semibold text-slate-300 shadow">Pistola: Guardada</div>
+            </div>
+        </div>
+
+        <div id="notification-box" class="self-center bg-slate-900/90 border border-slate-700 text-white px-6 py-3 rounded-2xl text-center shadow-2xl transition-all duration-300 transform translate-y-10 opacity-0 pointer-events-none">
+            <span id="notification-text" class="font-bold text-sm sm:text-base">Notificación</span>
+        </div>
+
+        <div class="flex flex-col items-end space-y-3 pointer-events-auto">
+            <button id="btn-action" class="w-16 h-16 sm:w-20 sm:h-20 bg-blue-600/90 border-2 border-blue-400 rounded-full flex flex-col items-center justify-center font-bold text-xs shadow-lg active:scale-95 transition-transform">
+                <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                <span id="btn-action-label">USAR (E)</span>
+            </button>
+            <button id="btn-gun" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-slate-700/95 border-2 border-slate-400 rounded-full flex flex-col items-center justify-center font-bold text-[10px] sm:text-xs shadow-lg active:scale-95 transition-transform">
+                <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                <span>PISTOLA (F)</span>
+            </button>
+            <button id="btn-kill" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-red-600/90 border-2 border-red-400 rounded-full flex flex-col items-center justify-center font-bold text-xs shadow-lg active:scale-95 transition-transform glow-red">
+                <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                <span id="btn-kill-label">DISPARAR (Q)</span>
+            </button>
+            <button id="btn-vent" class="hidden w-16 h-16 sm:w-20 sm:h-20 bg-amber-600/90 border-2 border-amber-400 rounded-full flex flex-col items-center justify-center font-bold text-xs shadow-lg active:scale-95 transition-transform">
+                <svg class="w-7 h-7 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                <span>VENT (V)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal de Tarea -->
+    <div id="task-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-slate-700 rounded-2xl p-6 max-w-sm w-full text-center relative shadow-2xl">
+            <h3 class="text-xl font-bold mb-2 text-emerald-400" id="task-title">Tarea</h3>
+            <p class="text-slate-300 text-sm mb-6" id="task-desc">Ubicación</p>
+            <button id="complete-task-btn" class="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold text-white transition-all">Completar Tarea</button>
+            <button id="close-task-btn" class="absolute top-3 right-3 text-slate-400 hover:text-white text-xl">✕</button>
+        </div>
+    </div>
+
+    <!-- Modal de Reunión -->
+    <div id="meeting-modal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center p-6">
+        <h2 class="text-3xl font-black text-red-500 mb-1 tracking-wider">¡REUNIÓN DE EMERGENCIA!</h2>
+        <p id="meeting-caller-text" class="text-slate-400 mb-6 text-sm">Vota para expulsar a un sospechoso</p>
+        <div id="voters-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg mb-6"></div>
+        <button id="skip-vote-btn" class="px-6 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl font-bold text-xs uppercase tracking-wider">Saltar Voto (Skip)</button>
+    </div>
+
+    <!-- Modal de Fin de Partida -->
+    <div id="gameover-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-slate-700 rounded-2xl p-8 max-w-md w-full text-center shadow-2xl space-y-4">
+            <h2 id="gameover-title" class="text-3xl font-black tracking-wide uppercase">PARTIDA TERMINADA</h2>
+            <p id="gameover-reason" class="text-slate-300 text-sm"></p>
+            <div id="gameover-host-actions" class="pt-2 hidden">
+                <button id="back-to-lobby-btn" class="w-full py-3 bg-blue-600 hover:bg-blue-500 rounded-xl font-bold uppercase tracking-wider">Volver al Lobby</button>
+            </div>
+            <p id="gameover-wait-text" class="text-xs text-slate-400 hidden">Esperando a que el anfitrión regrese al lobby...</p>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let windowWidth = window.innerWidth, windowHeight = window.innerHeight;
+
+        const resizeCanvas = () => { windowWidth = canvas.width = window.innerWidth; windowHeight = canvas.height = window.innerHeight; };
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let roomCode = null, isHost = false, myId = null, currentTaskModalId = null, meetingActive = false, gameOverActive = false;
+        const visionConfig = { fov: Math.PI / 2, distance: 520, closeRangeRadius: 50 };
+        const localPlayer = { x: 1600, y: 520, radius: 22, speed: 4.2, color: '#3b82f6', name: 'Jugador', role: 'crewmate', isDead: false, inVent: false, angle: 0, hasGunDrawn: false };
+
+        let remotePlayers = {}, bullets = [], props = [], tasks = [], vents = [], walls = [], roomsMap = [];
+        let emergencyButton = { x: 1600, y: 440, radius: 38 };
+        const keys = {};
+
+        function updateTaskProgress() {
+            const total = tasks.length || 1;
+            const pct = Math.round((tasks.filter(t => t.completed).length / total) * 100);
+            document.getElementById('task-bar').style.width = `${pct}%`;
+            document.getElementById('task-count-text').innerText = `${pct}%`;
+        }
+
+        function updateGunUI() {
+            const canUse = localPlayer.role === 'impostor' || localPlayer.role === 'detective';
+            const badge = document.getElementById('gun-status-badge');
+            if (!canUse) return badge.classList.add('hidden');
+            badge.classList.remove('hidden');
+            badge.innerText = localPlayer.hasGunDrawn ? 'Pistola: Desenfundada (Q para disparar)' : 'Pistola: Guardada (F para sacar)';
+        }
+
+        function toggleGun() {
+            if (localPlayer.isDead || localPlayer.inVent) return;
+            if (localPlayer.role === 'impostor' || localPlayer.role === 'detective') {
+                localPlayer.hasGunDrawn = !localPlayer.hasGunDrawn;
+                updateGunUI();
+                socket.emit('playerInput', { gunDrawn: localPlayer.hasGunDrawn });
+            }
+        }
+
+        document.querySelectorAll('.preset-color').forEach(btn => {
+            btn.addEventListener('click', () => document.getElementById('player-color-input').value = btn.dataset.color);
+        });
+
+        document.getElementById('create-room-btn').addEventListener('click', () => {
+            socket.emit('createRoom', {
+                name: document.getElementById('player-name-input').value || 'Jugador',
+                color: document.getElementById('player-color-input').value
+            });
+        });
+
+        document.getElementById('join-room-btn').addEventListener('click', () => {
+            const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+            if (!code) return;
+            socket.emit('joinRoom', {
+                code,
+                name: document.getElementById('player-name-input').value || 'Jugador',
+                color: document.getElementById('player-color-input').value
+            });
+        });
+
+        document.getElementById('add-bot-btn').addEventListener('click', () => socket.emit('addBot'));
+        document.getElementById('remove-bot-btn').addEventListener('click', () => socket.emit('removeBot'));
+        document.getElementById('start-game-btn').addEventListener('click', () => socket.emit('startGame'));
+        document.getElementById('back-to-lobby-btn').addEventListener('click', () => socket.emit('backToLobby'));
+
+        socket.on('roomJoined', (data) => {
+            roomCode = data.code; isHost = data.isHost; myId = data.myId;
+            document.getElementById('room-selection-panel').classList.add('hidden');
+            document.getElementById('lobby-panel').classList.remove('hidden');
+            document.getElementById('display-room-code').innerText = roomCode;
+            document.getElementById('host-controls').style.display = isHost ? 'block' : 'none';
+            document.getElementById('start-game-btn').style.display = isHost ? 'block' : 'none';
+        });
+
+        socket.on('lobbyUpdate', (data) => {
+            const hostEntry = data.players.find(p => p.id === myId);
+            if (hostEntry) {
+                isHost = Boolean(hostEntry.isHost);
+                document.getElementById('host-controls').style.display = isHost ? 'block' : 'none';
+                document.getElementById('start-game-btn').style.display = isHost ? 'block' : 'none';
+            }
+            document.getElementById('player-count-badge').innerText = `${data.players.length} / 10 Jugadores`;
+            const listContainer = document.getElementById('lobby-player-list');
+            listContainer.innerHTML = '';
+            data.players.forEach(p => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between bg-slate-900 p-2 rounded-lg border border-slate-800 text-xs';
+                item.innerHTML = `<div class="flex items-center space-x-2"><div class="w-4 h-4 rounded-full" style="background-color: ${p.color}"></div><span class="font-bold">${p.name} ${p.id === myId ? '(Tú)' : ''}</span></div><span class="text-[10px] text-slate-500 uppercase">${p.isBot ? 'BOT' : (p.isHost ? 'Host' : 'Jugador')}</span>`;
+                listContainer.appendChild(item);
+            });
+        });
+
+        socket.on('gameStarted', (initialState) => {
+            gameOverActive = false;
+            meetingActive = false;
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('meeting-modal').classList.add('hidden');
+            document.getElementById('task-modal').classList.add('hidden');
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('hud-overlay').classList.remove('hidden');
+
+            walls = initialState.walls;
+            roomsMap = initialState.roomsMap;
+            vents = initialState.vents;
+            tasks = initialState.tasks;
+            props = initialState.props;
+            if (initialState.emergencyButton) emergencyButton = initialState.emergencyButton;
+
+            const me = initialState.players[myId];
+            localPlayer.role = me.role; localPlayer.x = me.x; localPlayer.y = me.y;
+            localPlayer.color = me.color; localPlayer.name = me.name;
+            localPlayer.isDead = false; localPlayer.inVent = false; localPlayer.hasGunDrawn = false;
+
+            updateTaskProgress();
+            updateGunUI();
+
+            const isImp = me.role === 'impostor', isDet = me.role === 'detective';
+            const roleBanner = document.getElementById('role-banner');
+
+            if (isImp) { roleBanner.innerText = 'IMPOSTOR'; roleBanner.className = 'bg-red-950/90 border border-red-600 text-red-400 px-6 py-2 rounded-2xl font-black uppercase text-sm tracking-widest shadow-xl'; }
+            else if (isDet) { roleBanner.innerText = 'DETECTIVE'; roleBanner.className = 'bg-sky-950/90 border border-sky-500 text-sky-300 px-6 py-2 rounded-2xl font-black uppercase text-sm tracking-widest shadow-xl'; }
+            else { roleBanner.innerText = 'TRIPULANTE'; roleBanner.className = 'bg-emerald-950/90 border border-emerald-600 text-emerald-400 px-6 py-2 rounded-2xl font-black uppercase text-sm tracking-widest shadow-xl'; }
+
+            document.getElementById('btn-vent').classList.toggle('hidden', !isImp);
+            document.getElementById('btn-gun').classList.toggle('hidden', !(isImp || isDet));
+            document.getElementById('btn-kill').classList.toggle('hidden', !(isImp || isDet));
+
+            requestAnimationFrame(gameLoop);
+        });
+
+        socket.on('gameState', (state) => {
+            remotePlayers = state.players;
+            bullets = state.bullets;
+            props = state.props;
+            const me = remotePlayers[myId];
+            if (me) {
+                localPlayer.isDead = me.isDead;
+                localPlayer.inVent = me.inVent;
+                localPlayer.hasGunDrawn = me.hasGunDrawn;
+                updateGunUI();
+            }
+        });
+
+        socket.on('tasksUpdate', (updatedTasks) => {
+            tasks = updatedTasks;
+            updateTaskProgress();
+        });
+
+        socket.on('openTask', (task) => {
+            currentTaskModalId = task.id;
+            document.getElementById('task-title').innerText = `Tarea: ${task.name}`;
+            document.getElementById('task-desc').innerText = `Ubicación: ${task.room}`;
+            document.getElementById('task-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('complete-task-btn').addEventListener('click', () => {
+            if (currentTaskModalId !== null) {
+                socket.emit('completeTask', currentTaskModalId);
+                currentTaskModalId = null;
+            }
+            document.getElementById('task-modal').classList.add('hidden');
+        });
+        document.getElementById('close-task-btn').addEventListener('click', () => {
+            currentTaskModalId = null;
+            document.getElementById('task-modal').classList.add('hidden');
+        });
+
+        socket.on('emergencyMeeting', ({ callerName, candidates }) => {
+            if (gameOverActive) return;
+            meetingActive = true;
+            document.getElementById('task-modal').classList.add('hidden');
+            document.getElementById('meeting-caller-text').innerText = `${callerName} convocó una reunión. Vota a un sospechoso:`;
+            const votersList = document.getElementById('voters-list');
+            votersList.innerHTML = '';
+
+            candidates.forEach(c => {
+                const card = document.createElement('div');
+                card.className = 'bg-slate-800 border border-slate-700 p-3 rounded-xl flex items-center justify-between cursor-pointer hover:border-red-500 transition-all';
+                card.innerHTML = `<div class="flex items-center space-x-3"><div class="w-8 h-8 rounded-full border-2 border-white/20" style="background-color: ${c.color}"></div><span class="font-bold text-sm">${c.name} ${c.id === myId ? '(Tú)' : ''}</span></div><span class="text-xs bg-slate-700 px-2 py-1 rounded text-slate-300">Votar</span>`;
+                card.addEventListener('click', () => {
+                    if (localPlayer.isDead) return;
+                    socket.emit('castVote', { targetId: c.id });
+                    votersList.querySelectorAll('div').forEach(el => el.classList.add('opacity-50', 'pointer-events-none'));
+                });
+                votersList.appendChild(card);
+            });
+
+            document.getElementById('meeting-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('skip-vote-btn').addEventListener('click', () => {
+            if (localPlayer.isDead) return;
+            socket.emit('castVote', { targetId: 'skip' });
+        });
+
+        socket.on('meetingEnded', ({ message }) => {
+            meetingActive = false;
+            document.getElementById('meeting-modal').classList.add('hidden');
+            showNotification(message);
+        });
+
+        socket.on('gameOver', ({ won, reason, isHost: hostFlag }) => {
+            gameOverActive = true;
+            meetingActive = false;
+            document.getElementById('meeting-modal').classList.add('hidden');
+            document.getElementById('task-modal').classList.add('hidden');
+
+            const titleEl = document.getElementById('gameover-title');
+            titleEl.innerText = won ? '¡VICTORIA!' : '¡DERROTA!';
+            titleEl.className = won
+                ? 'text-3xl font-black tracking-wide uppercase text-emerald-400'
+                : 'text-3xl font-black tracking-wide uppercase text-red-500';
+
+            document.getElementById('gameover-reason').innerText = reason;
+            document.getElementById('gameover-host-actions').classList.toggle('hidden', !hostFlag);
+            document.getElementById('gameover-wait-text').classList.toggle('hidden', Boolean(hostFlag));
+            document.getElementById('gameover-modal').classList.remove('hidden');
+        });
+
+        socket.on('returnedToLobby', ({ players }) => {
+            gameOverActive = false;
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('hud-overlay').classList.add('hidden');
+            document.getElementById('setup-screen').classList.remove('hidden');
+            document.getElementById('room-selection-panel').classList.add('hidden');
+            document.getElementById('lobby-panel').classList.remove('hidden');
+            const me = players.find(p => p.id === myId);
+            if (me) isHost = Boolean(me.isHost);
+            document.getElementById('host-controls').style.display = isHost ? 'block' : 'none';
+            document.getElementById('start-game-btn').style.display = isHost ? 'block' : 'none';
+            document.getElementById('player-count-badge').innerText = `${players.length} / 10 Jugadores`;
+            const listContainer = document.getElementById('lobby-player-list');
+            listContainer.innerHTML = '';
+            players.forEach(p => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between bg-slate-900 p-2 rounded-lg border border-slate-800 text-xs';
+                item.innerHTML = `<div class="flex items-center space-x-2"><div class="w-4 h-4 rounded-full" style="background-color: ${p.color}"></div><span class="font-bold">${p.name} ${p.id === myId ? '(Tú)' : ''}</span></div><span class="text-[10px] text-slate-500 uppercase">${p.isBot ? 'BOT' : (p.isHost ? 'Host' : 'Jugador')}</span>`;
+                listContainer.appendChild(item);
+            });
+        });
+
+        socket.on('notification', (msg) => showNotification(msg));
+
+        const mouse = { x: windowWidth / 2, y: windowHeight / 2 };
+        window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+
+        window.addEventListener('keydown', e => {
+            const k = e.key.toLowerCase();
+            keys[k] = true;
+            if (meetingActive || gameOverActive) return;
+            if (k === 'e') socket.emit('actionPress');
+            if (k === 'f') toggleGun();
+            if (k === 'q') socket.emit('shoot');
+            if (k === 'v') socket.emit('toggleVent');
+        });
+        window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+        document.getElementById('btn-action').addEventListener('click', () => { if (!meetingActive && !gameOverActive) socket.emit('actionPress'); });
+        document.getElementById('btn-gun').addEventListener('click', toggleGun);
+        document.getElementById('btn-kill').addEventListener('click', () => { if (!meetingActive && !gameOverActive) socket.emit('shoot'); });
+        document.getElementById('btn-vent').addEventListener('click', () => { if (!meetingActive && !gameOverActive) socket.emit('toggleVent'); });
+
+        function updateMovement() {
+            if (localPlayer.isDead || localPlayer.inVent || meetingActive || gameOverActive) return;
+            localPlayer.angle = Math.atan2(mouse.y - windowHeight / 2, mouse.x - windowWidth / 2);
+            let dx = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
+            let dy = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
+            if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
+            socket.emit('playerInput', { dx, dy, angle: localPlayer.angle });
+        }
+
+        function showNotification(msg) {
+            const box = document.getElementById('notification-box');
+            document.getElementById('notification-text').innerText = msg;
+            box.classList.remove('translate-y-10', 'opacity-0');
+            setTimeout(() => box.classList.add('translate-y-10', 'opacity-0'), 3000);
+        }
+
+        function drawVisionCone() {
+            ctx.save();
+            ctx.fillStyle = 'rgba(5, 7, 15, 0.96)';
+            if (localPlayer.isDead || localPlayer.inVent) {
+                ctx.fillRect(-windowWidth, -windowHeight, 3200 + windowWidth * 2, 2400 + windowHeight * 2);
+                ctx.restore(); return;
+            }
+            ctx.beginPath();
+            ctx.rect(localPlayer.x - windowWidth, localPlayer.y - windowHeight, windowWidth * 2, windowHeight * 2);
+            ctx.moveTo(localPlayer.x, localPlayer.y);
+            ctx.arc(localPlayer.x, localPlayer.y, visionConfig.distance, localPlayer.angle - visionConfig.fov / 2, localPlayer.angle + visionConfig.fov / 2, false);
+            ctx.closePath();
+            ctx.moveTo(localPlayer.x + visionConfig.closeRangeRadius, localPlayer.y);
+            ctx.arc(localPlayer.x, localPlayer.y, visionConfig.closeRangeRadius, 0, Math.PI * 2, false);
+            ctx.fill('evenodd');
+            ctx.restore();
+        }
+
+        function drawCharacter(x, y, radius, color, name, isDead, isPlayer, angle, showGun) {
+            if (isDead) {
+                ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(x, y, radius * 0.8, 0, Math.PI); ctx.fill();
+                return;
+            }
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+
+            if (showGun) {
+                ctx.fillStyle = '#334155'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.5;
+                ctx.fillRect(radius * 0.55, 2, 16, 6); ctx.strokeRect(radius * 0.55, 2, 16, 6);
+                ctx.fillStyle = '#1e293b'; ctx.fillRect(radius * 0.55, 6, 5, 7);
+            }
+
+            ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = isPlayer ? '#ffffff' : '#000000'; ctx.lineWidth = isPlayer ? 3 : 2; ctx.stroke();
+
+            ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.ellipse(radius * 0.4, 0, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+            ctx.restore();
+
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px Inter'; ctx.textAlign = 'center';
+            ctx.shadowColor = 'black'; ctx.shadowBlur = 4; ctx.fillText(name, x, y - radius - 8); ctx.shadowBlur = 0;
+        }
+
+        function gameLoop() {
+            updateMovement();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const me = remotePlayers[myId];
+            if (me) { localPlayer.x = me.x; localPlayer.y = me.y; localPlayer.isDead = me.isDead; localPlayer.inVent = me.inVent; }
+
+            ctx.save();
+            ctx.translate(windowWidth / 2 - localPlayer.x, windowHeight / 2 - localPlayer.y);
+
+            ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, 3200, 2400);
+            ctx.fillStyle = '#243146'; roomsMap.forEach(r => ctx.fillRect(r.x, r.y, r.w, r.h));
+
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.35)'; ctx.font = '800 28px Inter'; ctx.textAlign = 'center';
+            roomsMap.forEach(r => ctx.fillText(r.name, r.x + r.w / 2, r.y + 52));
+
+            ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 4;
+            walls.forEach(w => { ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeRect(w.x, w.y, w.w, w.h); });
+
+            props.forEach(p => {
+                ctx.save();
+                ctx.fillStyle = p.type === 'table' ? '#78350f' : '#92400e';
+                ctx.strokeStyle = '#b45309'; ctx.lineWidth = 3;
+                ctx.fillRect(p.x, p.y, p.w, p.h); ctx.strokeRect(p.x, p.y, p.w, p.h);
+
+                if (p.hp < p.maxHp) {
+                    const barW = Math.min(p.w, 64);
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)'; ctx.fillRect(p.x + (p.w - barW) / 2, p.y - 10, barW, 6);
+                    ctx.fillStyle = '#f59e0b'; ctx.fillRect(p.x + (p.w - barW) / 2, p.y - 10, barW * (p.hp / p.maxHp), 6);
+                }
+                ctx.restore();
+            });
+
+            vents.forEach(v => {
+                ctx.fillStyle = '#475569'; ctx.beginPath(); ctx.arc(v.x, v.y, 20, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3; ctx.stroke();
+            });
+
+            tasks.forEach(t => {
+                ctx.fillStyle = t.completed ? '#10b981' : '#f59e0b'; ctx.beginPath(); ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+                ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px Inter'; ctx.textAlign = 'center'; ctx.fillText('!', t.x, t.y + 4);
+            });
+
+            ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(emergencyButton.x, emergencyButton.y, emergencyButton.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#f87171'; ctx.lineWidth = 5; ctx.stroke();
+
+            ctx.fillStyle = '#fde047';
+            bullets.forEach(b => { ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill(); });
+
+            Object.values(remotePlayers).forEach(p => {
+                if (p.inVent && p.id !== myId) return;
+                drawCharacter(p.x, p.y, p.radius || 22, p.color, p.name, p.isDead, p.id === myId, p.angle || 0, p.hasGunDrawn);
+            });
+
+            drawVisionCone();
+            ctx.restore();
+
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
