@@ -266,7 +266,7 @@ const initialPropsTemplate = [
     { id: 27, type: 'box', x: 3020, y: 2680, w: 92, h: 92, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
     { id: 28, type: 'table', x: 2220, y: 1120, w: 156, h: 46, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 },
     { id: 29, type: 'table', x: 2220, y: 1800, w: 156, h: 46, hp: 5, maxHp: 5, hitFlash: 0, angle: 0 }
-];
+].filter(prop => !(prop.x >= 1860 && prop.x <= 2740 && prop.y >= 240 && prop.y <= 880));
 
 const tasksPoolTemplate = [
     { id: 1, x: 2620, y: 340, name: 'Trazar Ruta Estelar', room: 'Puente de Mando', radius: 25 },
@@ -288,6 +288,46 @@ const tasksPoolTemplate = [
     { id: 17, x: 2140, y: 1560, name: 'Verificar Cierre', room: 'Bóveda', radius: 25 }
 ];
 
+// Escala general del escenario: mapa más amplio, con más espacio entre sectores.
+const MAP_SCALE = 1.5;
+mapSize.width *= MAP_SCALE;
+mapSize.height *= MAP_SCALE;
+roomsMap.forEach(room => {
+    room.labelX *= MAP_SCALE;
+    room.labelY *= MAP_SCALE;
+    room.points.forEach(point => { point.x *= MAP_SCALE; point.y *= MAP_SCALE; });
+});
+walls.forEach(wall => {
+    wall.x *= MAP_SCALE; wall.y *= MAP_SCALE;
+    wall.w *= MAP_SCALE; wall.h *= MAP_SCALE;
+});
+initialPropsTemplate.forEach(prop => {
+    prop.x *= MAP_SCALE; prop.y *= MAP_SCALE;
+    prop.w *= MAP_SCALE; prop.h *= MAP_SCALE;
+});
+tasksPoolTemplate.forEach(task => {
+    task.x *= MAP_SCALE; task.y *= MAP_SCALE; task.radius *= MAP_SCALE;
+});
+
+// Pasillos/puentes diagonales. Cada par de paredes deja un corredor transitable.
+const diagonalBridges = [
+    // Puente diagonal noroeste: paredes paralelas, separadas perpendicularmente.
+    { x: 1439.3, y: 1589.3, w: 1180, h: 30, angle: -Math.PI / 4 },
+    { x: 1580.7, y: 1730.7, w: 1180, h: 30, angle: -Math.PI / 4 },
+    // Puente diagonal sudeste.
+    { x: 4139.3, y: 3269.3, w: 1180, h: 30, angle: -Math.PI / 4 },
+    { x: 4280.7, y: 3410.7, w: 1180, h: 30, angle: -Math.PI / 4 },
+    // Pasillo diagonal suroeste.
+    { x: 1550.7, y: 3479.3, w: 1050, h: 30, angle: Math.PI / 4 },
+    { x: 1409.3, y: 3620.7, w: 1050, h: 30, angle: Math.PI / 4 },
+    // Pasillo diagonal noreste.
+    { x: 4340.7, y: 1464.3, w: 1050, h: 30, angle: Math.PI / 4 },
+    { x: 4199.3, y: 1605.7, w: 1050, h: 30, angle: Math.PI / 4 }
+]
+walls.push(...diagonalBridges);
+// El área central (3450, 2550) queda libre y amplia para el spawn.
+
+
 const vents = [
     { id: 0, x: 1920, y: 320 },
     { id: 1, x: 1040, y: 340 },
@@ -303,7 +343,7 @@ const repairPoints = {
     comms: { x: 2300, y: 2520, radius: 36, label: 'Reparar Comunicaciones (Comunicaciones)' }
 };
 
-const emergencyButton = { x: 2300, y: 660, radius: 38 };
+const emergencyButton = { x: 3450, y: 840, radius: 38 };
 
 function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -336,6 +376,18 @@ function closestPointOnPropLocal(x, y, prop) {
 }
 
 function segmentIntersectsRect(x1, y1, x2, y2, r) {
+    if (r.angle) {
+        const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+        const c = Math.cos(r.angle), sn = Math.sin(r.angle);
+        const toLocal = (x, y) => {
+            const dx = x - cx, dy = y - cy;
+            return { x: dx * c + dy * sn, y: -dx * sn + dy * c };
+        };
+        const a = toLocal(x1, y1), b = toLocal(x2, y2);
+        return segmentIntersectsRect(a.x, a.y, b.x, b.y,
+            { x: -r.w / 2, y: -r.h / 2, w: r.w, h: r.h });
+    }
+
     if (r.angle) {
         const a = worldToPropLocal(x1, y1, r);
         const b = worldToPropLocal(x2, y2, r);
@@ -463,12 +515,18 @@ function getPublicSabotageState(room, now = Date.now()) {
 
 function getLobbyPayload(room) {
     const players = Object.values(room.players);
-    const { maxImpostors, maxDetectives } = getRoleLimitsForCount(players.length);
+    // Los NPC/bots ocupan lugar en la sala, pero nunca reciben roles especiales.
+    // Por eso los límites de roles deben calcularse usando solo jugadores humanos.
+    const humanCount = players.filter(p => !p.isBot).length;
+    const { maxImpostors, maxDetectives } = getRoleLimitsForCount(humanCount);
 
-    let impostorCount = Math.max(1, Math.min(Number(room.impostorCount) || 1, maxImpostors));
+    // Siempre hay exactamente un impostor y se elige exclusivamente entre humanos.
+    // Con 1 humano, ese jugador tiene 100%; con 2, 50%; con N, 1/N.
+    let impostorCount = humanCount >= 1 ? 1 : 0;
     let detectiveCount = Math.max(0, Math.min(Number(room.detectiveCount) || 0, maxDetectives));
 
-    while (impostorCount + detectiveCount > Math.max(1, players.length - 1)) {
+    // Reservar al menos un tripulante humano sin rol especial.
+    while (impostorCount + detectiveCount > Math.max(0, humanCount - 1)) {
         if (detectiveCount > 0) detectiveCount--;
         else if (impostorCount > 1) impostorCount--;
         else break;
@@ -518,7 +576,19 @@ function createHumanPlayer(id, name, color, isHost) {
 }
 
 function checkWallCollision(x, y, radius, propsList) {
-    const hitWall = walls.some(w => x + radius > w.x && x - radius < w.x + w.w && y + radius > w.y && y - radius < w.y + w.h);
+    const hitWall = walls.some(w => {
+        if (!w.angle) {
+            return x + radius > w.x && x - radius < w.x + w.w &&
+                   y + radius > w.y && y - radius < w.y + w.h;
+        }
+        const cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+        const dx = x - cx, dy = y - cy;
+        const c = Math.cos(w.angle), sn = Math.sin(w.angle);
+        const lx = dx * c + dy * sn, ly = -dx * sn + dy * c;
+        const qx = Math.max(-w.w / 2, Math.min(lx, w.w / 2));
+        const qy = Math.max(-w.h / 2, Math.min(ly, w.h / 2));
+        return (lx - qx) ** 2 + (ly - qy) ** 2 < radius ** 2;
+    });
     if (hitWall) return true;
     return propsList.some(p => {
         const closest = closestPointOnPropLocal(x, y, p);
@@ -535,12 +605,12 @@ function findSafeSpawn(propsList, clearanceRadius = 34) {
         const y = 180 + Math.random() * (mapSize.height - 360);
         if (!checkWallCollision(x, y, clearanceRadius, propsList)) return { x, y };
     }
-    return { x: 2300, y: 1500 };
+    return { x: mapSize.width / 2, y: mapSize.height / 2 };
 }
 
 function findCenterSpawn(propsList, occupied = [], radius = 22) {
-    const centerX = mapSize.width / 2;
-    const centerY = mapSize.height / 2;
+    const centerX = emergencyButton.x;
+    const centerY = emergencyButton.y;
     const spacing = radius * 2 + 8;
 
     // Buscar posiciones en anillos alrededor del centro para que todos aparezcan juntos,
@@ -892,10 +962,13 @@ function checkWinCondition(room) {
     if (allTasksDone) {
         winner = 'crew';
         reason = '¡Se completaron todas las tareas individuales de la tripulación!';
-    } else if (aliveImpostors.length === 0) {
+    } else if ((room.impostorsAtStart || 0) > 0 && aliveImpostors.length === 0) {
+        // Solo se gana por eliminar a todos los impostores si la partida
+        // comenzó con al menos uno. En partidas de un humano contra NPCs
+        // no hay impostores: expulsar a un bot no debe terminar la partida.
         winner = 'crew';
         reason = '¡Todos los Impostores fueron eliminados!';
-    } else if (aliveImpostors.length >= aliveInnocents.length) {
+    } else if ((room.impostorsAtStart || 0) > 0 && aliveImpostors.length >= aliveInnocents.length) {
         winner = 'impostor';
         reason = '¡Los Impostores superan o igualan a los tripulantes!';
     }
@@ -1010,7 +1083,7 @@ io.on('connection', (socket) => {
     socket.on('setImpostorCount', (desired) => {
         const room = rooms[currentRoom];
         if (!room || room.hostId !== socket.id || room.started) return;
-        const count = Object.keys(room.players).length;
+        const count = Object.values(room.players).filter(p => !p.isBot).length;
         const { maxImpostors } = getRoleLimitsForCount(count);
         const targetVal = Number(desired);
         if (targetVal < 1) {
@@ -1018,7 +1091,7 @@ io.on('connection', (socket) => {
         } else if (targetVal > maxImpostors) {
             socket.emit('notification', `Máximo ${maxImpostors} impostor(es) para ${count} jugador(es).`);
         }
-        room.impostorCount = Math.max(1, Math.min(targetVal || 1, maxImpostors));
+        room.impostorCount = count >= 1 ? 1 : 0;
         io.to(currentRoom).emit('lobbyUpdate', getLobbyPayload(room));
     });
 
@@ -1148,10 +1221,15 @@ io.on('connection', (socket) => {
             }
         });
 
-        const { impostorCount: configuredImpostors, detectiveCount: configuredDetectives } = getLobbyPayload(room);
         const humanPlayers = playerList.filter(p => !p.isBot);
+        const { impostorCount: configuredImpostors, detectiveCount: configuredDetectives } = getLobbyPayload(room);
         const indices = humanPlayers.map((_, idx) => idx).sort(() => Math.random() - 0.5);
-        const numImpostors = Math.min(configuredImpostors, Math.max(0, humanPlayers.length - 1));
+        // Si hay al menos dos jugadores reales, siempre debe existir al menos un impostor real.
+        const numImpostors = humanPlayers.length >= 1 ? 1 : 0;
+        // Guardar cuántos impostores tuvo la partida al comenzar, para que
+        // el chequeo de victoria no confunda una partida sin impostores con
+        // una partida donde ya fueron eliminados.
+        room.impostorsAtStart = numImpostors;
         const impostorIndices = new Set(indices.slice(0, numImpostors));
         impostorIndices.forEach(idx => {
             const player = humanPlayers[idx];

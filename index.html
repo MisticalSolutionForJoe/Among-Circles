@@ -442,6 +442,18 @@
         }
 
         function segmentIntersectsRect(x1, y1, x2, y2, r) {
+            if (r.angle) {
+                const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+                const c = Math.cos(r.angle), sn = Math.sin(r.angle);
+                const toLocal = (x, y) => {
+                    const dx = x - cx, dy = y - cy;
+                    return { x: dx * c + dy * sn, y: -dx * sn + dy * c };
+                };
+                const a = toLocal(x1, y1), b = toLocal(x2, y2);
+                return segmentIntersectsRect(a.x, a.y, b.x, b.y,
+                    { x: -r.w / 2, y: -r.h / 2, w: r.w, h: r.h });
+            }
+
             let t0 = 0, t1 = 1;
             const dx = x2 - x1;
             const dy = y2 - y1;
@@ -1032,6 +1044,29 @@
                 minimapCtx.stroke();
             });
 
+            // Dibujar paredes reales, incluidos los puentes diagonales y los huecos de puertas.
+            minimapCtx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+            walls.forEach(w => {
+                if (w.angle) {
+                    minimapCtx.save();
+                    minimapCtx.translate(w.x + w.w / 2, w.y + w.h / 2);
+                    minimapCtx.rotate(w.angle);
+                    minimapCtx.fillRect(-w.w / 2, -w.h / 2, w.w, w.h);
+                    minimapCtx.restore();
+                } else {
+                    minimapCtx.fillRect(w.x, w.y, w.w, w.h);
+                }
+            });
+
+            // Mesa roja de votación en el centro del Puente de Mando.
+            minimapCtx.fillStyle = '#ef4444';
+            minimapCtx.beginPath();
+            minimapCtx.arc(emergencyButton.x, emergencyButton.y, 95, 0, Math.PI * 2);
+            minimapCtx.fill();
+            minimapCtx.strokeStyle = '#fecaca';
+            minimapCtx.lineWidth = 18;
+            minimapCtx.stroke();
+
             if (localPlayer.role !== 'impostor') {
                 myTasks.forEach(t => {
                     if (t.completed) return;
@@ -1205,7 +1240,19 @@
             roomsMap.forEach(drawPolygonRoom);
 
             ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 4;
-            walls.forEach(w => { ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeRect(w.x, w.y, w.w, w.h); });
+            walls.forEach(w => {
+                if (w.angle) {
+                    ctx.save();
+                    ctx.translate(w.x + w.w / 2, w.y + w.h / 2);
+                    ctx.rotate(w.angle);
+                    ctx.fillRect(-w.w / 2, -w.h / 2, w.w, w.h);
+                    ctx.strokeRect(-w.w / 2, -w.h / 2, w.w, w.h);
+                    ctx.restore();
+                } else {
+                    ctx.fillRect(w.x, w.y, w.w, w.h);
+                    ctx.strokeRect(w.x, w.y, w.w, w.h);
+                }
+            });
 
             props.forEach(p => {
                 ctx.save();
